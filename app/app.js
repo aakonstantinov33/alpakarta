@@ -14,6 +14,7 @@ const shapes={
  tel:'M4 3h4l2 5-2.5 2.7a15 15 0 0 0 5.8 5.8L16 14l5 2v4c0 1-1 1.5-2 1.4C10 20 4 14 2.6 5 2.5 4 3 3 4 3Z',
  mail:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Zm-1 2 9 7 9-7',
  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20m-10 10c-6-5-6-15 0-20 6 5 6 15 0 20Z',
+ park:'M12 2 6 10h3l-5 7h7v4h2v-4h7l-5-7h3L12 2Z',
  zoo:'M5.2 10.3a1.6 2.1-20 1 1-3 .9 1.6 2.1-20 1 1 3-.9Zm5-4A1.7 2.4-10 1 1 7 7a1.7 2.4-10 1 1 3.2-.7Zm4.1 0a1.7 2.4 10 1 0 3.2.7 1.7 2.4 10 1 0-3.2-.7Zm4.7 4a1.6 2.1 20 1 0 3 .9 1.6 2.1 20 1 0-3-.9Zm-6.9.8c-2.4 0-7.3 5.5-6.3 8s4.2.5 6.3.5 5.3 2 6.3-.5-3.9-8-6.3-8Z',
  pet:'M7.5 11C3 1 8 0 10 5l1 5h2l1-5c2-5 7-4 2.5 6 6 4 3.5 11-4.5 11S1.5 15 7.5 11ZM9 15h.1m5.9 0h.1m-4.1 3h2',
  farm:'M3 20v-9l2-5 7-3 7 3 2 5v9ZM8 20v-8h8v8m-8-8 8 8m-8 0 8-8m-5-4h2',
@@ -24,7 +25,8 @@ const shapes={
  rest:'M3 20V6m18 14v-7q0-3-3-3h-5v7M3 17h18M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z'}
 function ico(k){return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='bars'?3:1.9)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+shapes[k]+'"/></svg>'}
 $$('[data-icon]').forEach(i=>i.innerHTML=ico(i.dataset.icon))
-const cats={zoo:['Зоопарк','Зоопарки','#e57935'],pet:['Контактный зоопарк','Контактные зоопарки','#d94e87'],farm:['Ферма','Фермы и ранчо','#119871'],glamp:['Глэмпинг','Глэмпинги','#8953cf'],base:['База отдыха','Базы отдыха','#3285db'],tour:['Турбаза','Турбазы и кемпинги','#079aa9'],hotel:['Загородный отель','Загородные отели','#5962d6'],rest:['Дом отдыха','Дома отдыха и пансионаты','#d55843']}
+const cats={park:['Парк','Парки','#9b6325'],zoo:['Зоопарк','Зоопарки','#e57935'],pet:['Контактный зоопарк','Контактные зоопарки','#d94e87'],farm:['Ферма','Фермы и ранчо','#119871'],glamp:['Глэмпинг','Глэмпинги','#8953cf'],base:['База отдыха','Базы отдыха','#3285db'],tour:['Турбаза','Турбазы и кемпинги','#079aa9'],hotel:['Загородный отель','Загородные отели','#5962d6'],rest:['Дом отдыха','Дома отдыха и пансионаты','#d55843']}
+const popularityLabels=['Все объекты','Низкая','Средняя','Высокая','Все парки','Нет данных']
 const levels=['Любой интерес','Слабый','Умеренный','Сильный']
 const reasons=['','В описании упоминаются альпаки. Стоит уточнить, содержит ли их сама организация и планирует ли она пополнять стадо.','В материалах есть упоминание фермы, конюшни, мини-зоопарка или кормления животных. Уточните, принадлежит ли площадка самой организации.','Формат фермы или контактного зоопарка подходит для знакомства гостей с альпаками. Условия содержания пока неизвестны.','У зоопарка есть опыт работы с животными. Планы по расширению коллекции неизвестны.','Есть признаки семейного отдыха или конных прогулок. Наличие места и персонала для альпак нужно уточнить.','На территории предусмотрен загородный отдых. Подходящий участок и опыт ухода за животными пока не подтверждены.','У площадки узкая специализация. Данных о подходящей программе для альпак мало.','В доступном описании не найдено программ с сельскохозяйственными животными или других явных признаков спроса.','Данных об этом месте мало. В карточке на карте не нашлось признаков спроса. Сначала уточните, работает ли объект.']
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -39,19 +41,19 @@ for(const x of allPlaces){
  byId.set(x.id,x);if(x.off)continue;regions[x.r]=(regions[x.r]||0)+1
 }
 const map=makeMap(),markers=L.layerGroup().addTo(map),dialog=$('#modal'),detail=$('#details'),query=$('#query'),list=$('#list')
-let sitesOnly=false,tg,focusId=null,region='',kind=[],level=0,requirements=[],onlyFav=false,sort=0,subset=PLACES,shown=[],timer,cursor=0,previous=null,highlight=null
+let sitesOnly=false,tg,focusId=null,region='',kind=[],level=0,popularity=0,requirements=[],onlyFav=false,sort=0,subset=PLACES,shown=[],timer,cursor=0,previous=null,highlight=null
 let expand=false,searchTimer
 function shortLabels(){
  const narrow=window.innerWidth<380
  query.placeholder=narrow?'Найти место или регион':'Название, город или регион'
  const t=$('#interest span')
- t.textContent=level?levels[level]+' интерес':narrow||(!mobile()&&map.getSize().x<965)||html.classList.contains('big')?'Интерес':'Интерес к альпакам'
+ t.textContent=level?levels[level]:'Альпаки'
  $('#interest').setAttribute('aria-label','Интерес к покупке альпак')
 }
 const sortedRegions=Object.keys(regions).sort((a,b)=>a.localeCompare(b,'ru'))
 function notice(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,3200)}
 function haptic(){if(tg?.isVersionAtLeast('6.1'))tg.HapticFeedback?.selectionChanged()}
-function backState(){if(tg?.isVersionAtLeast('6.1'))tg.BackButton[dialog.open||focusId||expand||onlyFav||query.value||region||level||kind.length||requirements.length||!sitesOnly?'show':'hide']()}
+function backState(){if(tg?.isVersionAtLeast('6.1'))tg.BackButton[dialog.open||focusId||expand||onlyFav||query.value||region||level||popularity||kind.length||requirements.length||!sitesOnly?'show':'hide']()}
 function goBack(){if(dialog.open)dialog.close();else if(focusId)closeCard();else if(expand)expandList(false);else reset()}
 window.initTelegram=()=>{
  const app=window.Telegram?.WebApp;if(!app||tg||app.platform==='unknown')return
@@ -93,7 +95,7 @@ function drawList(rows){
  if(sort===1)rows=rows.slice().sort((x,y)=>y.u-x.u)
  if(sort===2)rows=rows.slice().sort((x,y)=>x.n.localeCompare(y.n,'ru'))
  shown=rows;cursor=0
- $('#heading').textContent=requirements.includes('off')?'По адресу':onlyFav?'Избранное':query.value||region||kind.length||level||requirements.length?'Найдено':'На карте'
+ $('#heading').textContent=requirements.includes('off')?'По адресу':onlyFav?'Избранное':query.value||region||kind.length||level||popularity||requirements.length?'Найдено':'На карте'
  $('#total').textContent=fmt(rows.length)
  list.replaceChildren();list.scrollTop=0
  if(rows.length)nextPage()
@@ -131,7 +133,7 @@ function draw(){
   m.getElement().setAttribute('aria-label',label)
   if(solo){m.getElement().dataset.point=x.id}
  }
- if(!focusId)drawList((query.value||onlyFav||region||level||requirements.length||kind.length)?subset:subset.filter(inView))
+ if(!focusId)drawList((query.value||onlyFav||region||level||popularity||requirements.length||kind.length)?subset:subset.filter(inView))
 }
 function fit(rows=subset){
  rows=rows.filter(x=>!x.off)
@@ -144,7 +146,7 @@ function fit(rows=subset){
 function filter(recenter=true){
  const words=norm(query.value).split(' ').filter(Boolean)
  const terms=words.length>1?words.filter(t=>t!=='и'&&t!=='в'&&t!=='на'):words
- subset=(onlyFav?allPlaces:requirements.includes("off")?EXTRA:PLACES).filter(x=>(!sitesOnly||x.w)&&(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!kind.length||kind.includes(x.k))&&(!level||x.u===level)&&requirements.every(k=>!!x[k])&&terms.every(t=>x.key.includes(t)))
+ subset=(onlyFav?allPlaces:requirements.includes("off")?EXTRA:PLACES).filter(x=>(!sitesOnly||x.w)&&(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!kind.length||kind.includes(x.k))&&(!level||x.u===level)&&matchesPopularity(x)&&requirements.every(k=>!!x[k])&&terms.every(t=>x.key.includes(t)))
  if(words.length>1){
   const phrase=' '+words.join(' ')+' '
   const exact=subset.filter(x=>(' '+norm(x.n+' '+(x.aliases||''))+' ').includes(phrase))
@@ -153,7 +155,11 @@ function filter(recenter=true){
  $('#sitesOnly').setAttribute('aria-pressed',String(sitesOnly));$('#emptyQuery').hidden=!query.value
  const n=kind.length+requirements.length
  $('#category b').textContent=n;$('#category b').hidden=!n;$('#category').classList.toggle('active',!!n)
- shortLabels();$('#interest').classList.toggle('active',!!level)
+ shortLabels()
+ $('#popularity').classList.toggle('active',!!popularity)
+ $('#popularity').setAttribute('aria-pressed',String(!!popularity))
+ $('#popularity span').textContent=popularity?popularityLabels[popularity]:'Популярность'
+ $('#interest').classList.toggle('active',!!level)
  $('#region span').textContent=mobile()&&region?region.replace(' область',' обл.'):region||'Все регионы';$('#region').classList.toggle('active',!!region)
  syncNav();backState()
  if(recenter)fit();else draw()
@@ -181,7 +187,7 @@ function showCard(id){
  const origin=(url,label)=>url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+'</a>':''
  const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,'Каталог турбаз'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
  const reason=typeof x.b==='string'?x.b:reasons[x.b]
- detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на 21.12.2026 · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(x.source?.includes('katalogturbaz.ru')?'Каталог турбаз':x.source?.includes('tourism.fsa.gov.ru')?'Реестр Росаккредитации':x.source?.includes('overturemaps')?'Overture Maps':'Источник данных')+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на 21.12.2026 · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(x.source?.includes('katalogturbaz.ru')?'Каталог турбаз':x.source?.includes('tourism.fsa.gov.ru')?'Реестр Росаккредитации':x.source?.includes('overturemaps')?'Overture Maps':'Источник данных')+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
  detail.scrollTop=0;detail.focus({preventScroll:true})
  if(x.off){
   const btn=detail.querySelector('[data-spot]')
@@ -197,7 +203,7 @@ function showCard(id){
 }
 function reset(){
  if(dialog.open)dialog.close();closeCard();clearTimeout(searchTimer)
- query.value='';kind=[];level=0;region='';requirements=[];onlyFav=false;sort=0;sitesOnly=false;expandList(false)
+ query.value='';kind=[];level=0;popularity=0;region='';requirements=[];onlyFav=false;sort=0;sitesOnly=false;expandList(false)
  map.setView([55.78,37.61],9,{animate:false});filter(false)
 }
 function openDialog(title,content,actions=''){
@@ -218,7 +224,7 @@ function filters(){
 function refreshCounts(){
  const choices=pending.filter(k=>!cats[k])
  const words=norm(query.value).split(' ').filter(t=>t&&!['и','в','на'].includes(t))
- const rows=(onlyFav?allPlaces:choices.includes("off")?EXTRA:PLACES).filter(x=>(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!level||x.u===level)&&words.every(t=>x.key.includes(t)))
+ const rows=(onlyFav?allPlaces:choices.includes("off")?EXTRA:PLACES).filter(x=>(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!level||x.u===level)&&matchesPopularity(x)&&words.every(t=>x.key.includes(t)))
  const eligible=rows.filter(x=>choices.every(k=>!!x[k]))
  for(const el of $$('#content [data-choose] em')){
   const k=el.closest('[data-choose]').dataset.choose
@@ -237,6 +243,25 @@ function regionsDialog(){
  }
  update();$('#regionSearch').oninput=update
 }
+function parkPopularity(x){
+ return !x.attendance?5:x.attendance.annual>=365000?3:x.attendance.annual>=36500?2:1
+}
+function matchesPopularity(x){
+ return !popularity||(x.k==='park'&&(popularity===4||parkPopularity(x)===popularity))
+}
+function attendanceCard(x){
+ if(x.k!=='park')return ''
+ const a=x.attendance
+ if(!a)return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>Нет данных</dd></div><div><dt>В месяц</dt><dd>Нет данных</dd></div></dl><p class="explain">Популярность не определена. Годовой итог по парку не найден.</p></section>'
+ const approx=n=>fmt(Number(n.toPrecision(2)))
+ const days=new Date(a.year,1,29).getMonth()===1?366:365
+ const label=popularityLabels[parkPopularity(x)]
+ return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>≈ '+approx(a.annual/days)+'</dd></div><div><dt>В месяц</dt><dd>≈ '+approx(a.annual/12)+'</dd></div></dl><p><strong>'+label+' популярность</strong></p><p class="explain">Среднее число посещений по данным за '+esc(a.year)+' год. Поток зависит от сезона. <a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">Источник</a></p></section>'
+}
+function popularityDialog(){
+ const parks=PLACES.filter(x=>x.k==='park'&&(!region||x.r===region))
+ openDialog('Популярность парков',[0,4,3,2,1,5].map(p=>option(popularityLabels[p],'popularity',p,p===popularity,p>0&&p<4?ico('bars'):'',p?parks.filter(x=>p===4||parkPopularity(x)===p).length:null)).join('')+'<p>Высокая — от 365 000 посещений в год. Средняя — от 36 500. Низкая — меньше 36 500. Если годового итога нет, выберите «Нет данных».</p>')
+}
 function interestDialog(){
  openDialog('Интерес к альпакам',[0,3,2,1].map(u=>option(levels[u],'level',u,level===u,u?'<span class="u'+u+'" style="color:var(--tone)"><span class="signal"><i></i><i></i><i></i></span></span>':'')).join('')+'<p>Это оценка по открытым данным. Даже сильный интерес не означает, что организация готова купить альпак.</p>')
 }
@@ -244,7 +269,7 @@ function help(){
  openDialog('Как пользоваться','<h3>1. Найдите место</h3><p>Вначале видны все точки в выбранной области. В фильтрах выберите «Все контакты и фото», чтобы оставить места с телефоном, почтой, сайтом и фотографией. Для адресов без точной метки включите «Отдельный список без координат». Поиск по названию, городу и региону охватывает все записи. Перемещайте карту пальцем. Нажмите на кружок с числом, чтобы увидеть места рядом.</p><h3>2. Откройте карточку</h3><p>Нажмите на цветную метку или название в списке. Номер телефона открывает набор номера, почта — письмо. Сердечко сохраняет место на этом устройстве.</p><h3>3. Оцените интерес к альпакам</h3><p>Сильный — есть сведения об альпаках, ферме или содержании животных. Умеренный — подходит формат отдыха, но условия нужно уточнить. Слабый — мало признаков спроса или недостаточно данных. Это прогноз, владельцев о закупках не опрашивали.</p><h3>Какие данные есть</h3><p>На карте '+fmt(PLACES.length)+' мест. Полных карточек — '+fmt(PLACES.filter(x=>x.full).length)+'. Отдельно есть '+fmt(EXTRA.length)+' адресов без метки. У '+fmt(PLACES.filter(x=>x.w).length)+' загрузился тематический сайт. Фильтр признаков работы ищет на странице дату 2026 или 2027 года и сведения о бронировании или посещении. Год может быть в подвале сайта.</p><p>Выборка неполная. Часть мест могла закрыться. Для сверки использованы <a href="https://tourism.fsa.gov.ru/ru/resorts/showcase/hotels" target="_blank" rel="noopener">реестр Росаккредитации</a>, <a href="https://katalogturbaz.ru/map-of-turbaz" target="_blank" rel="noopener">Каталог турбаз</a>, ЕАРАЗА, OpenStreetMap, Overture Maps и сайты организаций. Запись в реестре не гарантирует, что сегодня принимают гостей. Звонков и отправки писем не было. Возможны ошибки, изображения могут быть рекламными. Проверка 21 декабря 2026 года.</p><p>Увеличить шрифт можно кнопкой «Аа». Нажмите на логотип, чтобы вернуться к началу.</p>','<button class="primary" data-done>Понятно</button>')
 }
 $('#legend').onclick=()=>openDialog('Обозначения','<p>Нажмите на категорию, чтобы оставить на карте только эти места.</p>'+Object.entries(cats).map(([k,v])=>option(v[1],'legend',k,kind.length===1&&kind[0]===k,'<i style="background:'+v[2]+';color:white;border-radius:100%;padding:7px">'+ico(k)+'</i>',PLACES.filter(x=>x.k===k).length)).join('')+'<p>Зелёный кружок с числом объединяет несколько мест. Нажмите на него, чтобы приблизить карту.</p>','<button class="primary" data-legend="">Все категории</button>')
-$('#category').onclick=filters;$('#interest').onclick=interestDialog;$('#region').onclick=regionsDialog;$('#help').onclick=help
+$('#category').onclick=filters;$('#popularity').onclick=popularityDialog;$('#interest').onclick=interestDialog;$('#region').onclick=regionsDialog;$('#help').onclick=help
 $('#sort').onclick=()=>openDialog('Сортировка',['Сначала с подробной карточкой','Сначала с сильным интересом','По алфавиту'].map((t,i)=>option(t,'order',i,i===sort)).join(''))
 $('#closeDialog').onclick=()=>dialog.close();dialog.onclose=backState
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)dialog.close()}})
@@ -268,12 +293,17 @@ document.addEventListener('click',e=>{
  if('order' in d){sort=+d.order;dialog.close();drawList(shown);if(sort===0)draw();return}
  if('region' in d){region=d.region;sitesOnly=false;query.value='';clearTimeout(searchTimer)}
  else if('level' in d)level=+d.level
- else if('legend' in d)kind=d.legend?[d.legend]:[]
- else if('apply' in d){kind=pending.filter(k=>cats[k]);sitesOnly=pending.includes("w");requirements=pending.filter(k=>!cats[k]&&k!=="w")}
+ else if('popularity' in d){
+  popularity=+d.popularity
+  if(popularity){kind=['park'];requirements=requirements.filter(k=>k!=='off');sitesOnly=false}
+  else kind=[]
+ }
+ else if('legend' in d){kind=d.legend?[d.legend]:[];if(d.legend!=='park')popularity=0}
+ else if('apply' in d){kind=pending.filter(k=>cats[k]);sitesOnly=pending.includes("w");requirements=pending.filter(k=>!cats[k]&&k!=="w");if(!kind.includes("park")||requirements.includes("off"))popularity=0}
  else return
  dialog.close();closeCard();expandList(false);filter();if((!subset.length||requirements.includes('off'))&&mobile())expandList(true)
 })
-$('#favorites').onclick=()=>{if(onlyFav){reset();return}closeCard();clearTimeout(searchTimer);query.value='';kind=[];level=0;region='';requirements=[];onlyFav=true;sitesOnly=false;filter();expandList(true)}
+$('#favorites').onclick=()=>{if(onlyFav){reset();return}closeCard();clearTimeout(searchTimer);query.value='';kind=[];level=0;popularity=0;region='';requirements=[];onlyFav=true;sitesOnly=false;filter();expandList(true)}
 $('#home').onclick=$('#brand').onclick=reset
 $('#sitesOnly').onclick=()=>{closeCard();sitesOnly=!sitesOnly;filter(false);if(!subset.length)notice('Здесь нет доступных сайтов. Снимите отметку «С сайтом».')}
 $('#plus').onclick=()=>map.zoomIn();$('#minus').onclick=()=>map.zoomOut()

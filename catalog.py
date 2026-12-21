@@ -30,7 +30,7 @@ def validate(rows):
             require(isinstance(row.get(k),str) and row[k].strip(),k)
         for k,lo,hi in (("x", 18, 194),("y", 40, 85)):
             require(type(row.get(k)) in (int,float) and lo<=row[k]<=hi,k)
-        require(row.get("k") in ("zoo","pet","farm","hotel","glamp","base","tour","rest"),"k")
+        require(row.get("k") in ("zoo","pet","farm","hotel","glamp","base","tour","rest","park"),"k")
         require(type(row.get("u"))==int and 1<=row["u"]<=3,"u")
         reason = row.get("b")
         require((isinstance(reason,str) and reason.strip()) or (type(reason)==int and 1<=reason<=9),"b")
@@ -49,6 +49,12 @@ def validate(rows):
         require("source" in row or re.fullmatch(r"[nwr]\d+",key),"source")
         if "i" in row:
             require(isinstance(row["i"],list) and 1<=len(row["i"])<=2 and all(map(link,row["i"])),"i")
+        if "attendance" in row:
+            report = row["attendance"]
+            require(row["k"] == "park" and isinstance(report, dict)
+                    and type(report.get("annual")) == int and report["annual"] > 0
+                    and type(report.get("year")) == int and 2000 <= report["year"] <= 2100
+                    and link(report.get("source")), "attendance")
         if "v" in row:
             require(row["v"]==1 and "w" in row,"v")
 

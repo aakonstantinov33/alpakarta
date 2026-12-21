@@ -69,3 +69,17 @@ dialog{width:100%;max-width:100%;border-radius:24px 24px 0 0;margin:auto auto 0;
 @media(max-width:410px){#content .option{gap:8px;font-size:.93rem;min-height:54px}#content .option em{font-size:.76rem}#content .option span:not(.tick){overflow-wrap:anywhere}}
 
 .option.chosenOpt .tick .ico{color:white}
+
+#filters { flex-wrap: wrap; gap: 7px; }
+#filters #interest, #filters #popularity { flex: 1 1 auto; }
+#filters #popularity.active { box-shadow: inset 0 0 0 1px var(--green, #087962); }
+#filters #popularity i { display: none; }
+.attendance h3 { margin: 0 0 8px; font-size: 1rem; }
+.attendance dl { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0; }
+.attendance dt { font-size: .86rem; }
+.attendance dd { margin: 0; font-size: 1.15rem; font-weight: 800; }
+.attendance a { color: inherit; text-decoration: underline; }
+@media (max-width: 470px) {
+  #filters button { padding-inline: 8px; font-size: .84rem; }
+  #filters #interest i:last-child { display: none; }
+}
