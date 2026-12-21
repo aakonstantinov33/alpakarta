@@ -33,12 +33,13 @@ const fmt=n=>n.toLocaleString('ru-RU'),mobile=()=>matchMedia('(max-width:800px)'
 const saved=(k,d)=>{try{return JSON.parse(localStorage.getItem('ak-'+k))??d}catch{return d}}
 const store=(k,v)=>{try{localStorage.setItem('ak-'+k,JSON.stringify(v))}catch{notice('Сохранение на устройстве недоступно')}}
 const fav=new Set(saved('fav',[])),byId=new Map(),regions={}
-for(const x of PLACES){
- x.key=norm([x.n,x.r,x.a,x.aliases,cats[x.k][0],cats[x.k][1],x.r==='Московская область'?'Подмосковье':x.r==='Санкт-Петербург'?'спб питер':''].filter(Boolean).join(' '))
- byId.set(x.id,x);regions[x.r]=(regions[x.r]||0)+1
+const allPlaces=PLACES.concat(window.EXTRA||[])
+for(const x of allPlaces){
+ x.key=norm([x.n,x.r,x.a,x.aliases,x.reg,cats[x.k][0],cats[x.k][1],x.r==='Московская область'?'Подмосковье':x.r==='Санкт-Петербург'?'спб питер':''].filter(Boolean).join(' '))
+ byId.set(x.id,x);if(x.off)continue;regions[x.r]=(regions[x.r]||0)+1
 }
 const map=makeMap(),markers=L.layerGroup().addTo(map),dialog=$('#modal'),detail=$('#details'),query=$('#query'),list=$('#list')
-let sitesOnly=true,tg,focusId=null,region='',kind=[],level=0,requirements=[],onlyFav=false,sort=0,subset=PLACES,shown=[],timer,cursor=0,previous=null,highlight=null
+let sitesOnly=false,tg,focusId=null,region='',kind=[],level=0,requirements=[],onlyFav=false,sort=0,subset=PLACES,shown=[],timer,cursor=0,previous=null,highlight=null
 let expand=false,searchTimer
 function shortLabels(){
  const narrow=window.innerWidth<380
@@ -61,7 +62,7 @@ window.initTelegram=()=>{
  theme();tg.onEvent('themeChanged',theme);tg.onEvent('viewportChanged',()=>map.invalidateSize());backState()
 }
 function styleCat(k){return '--c:'+cats[k][2]}
-function category(x){return '<span class="cat"><i class="dot" style="'+styleCat(x.k)+'"></i>'+cats[x.k][0]+'</span>'}
+function category(x){return '<span class="cat"><i class="dot" style="'+styleCat(x.k)+'"></i>'+cats[x.k][0]+(x.off?' · По адресу':'')+'</span>'}
 function rating(u,long=false){return '<span class="rating u'+u+'"><span class="signal" aria-hidden="true"><i></i><i></i><i></i></span>'+levels[u]+' интерес'+(long?' к альпакам':'')+'</span>'}
 function heart(x){let on=fav.has(x.id);return '<button class="heart '+(on?'on':'')+'" data-fav="'+x.id+'" aria-pressed="'+on+'" aria-label="'+(on?'Убрать из избранного':'В избранное')+' — '+esc(x.n)+'">'+ico('heart')+'</button>'}
 function photo(x,big=false){return '<span class="photo" style="'+styleCat(x.k)+'">'+ico(x.k)+(x.i?'<img '+(big?'':'loading="lazy" ')+'decoding="async" alt="'+esc(x.n)+'" data-img="'+x.id+'" src="'+esc(x.i[0])+'">':'')+'</span>'}
@@ -92,7 +93,7 @@ function drawList(rows){
  if(sort===1)rows=rows.slice().sort((x,y)=>y.u-x.u)
  if(sort===2)rows=rows.slice().sort((x,y)=>x.n.localeCompare(y.n,'ru'))
  shown=rows;cursor=0
- $('#heading').textContent=onlyFav?'Избранное':query.value||region||kind.length||level||requirements.length?'Найдено':'На карте'
+ $('#heading').textContent=requirements.includes('off')?'По адресу':onlyFav?'Избранное':query.value||region||kind.length||level||requirements.length?'Найдено':'На карте'
  $('#total').textContent=fmt(rows.length)
  list.replaceChildren();list.scrollTop=0
  if(rows.length)nextPage()
@@ -101,14 +102,14 @@ function drawList(rows){
   list.innerHTML='<div class="noresults">'+ico(empty?'heart':'search')+'<h3>'+(empty?'Пока нет избранных мест':subset.length?'Здесь нет подходящих мест':'Ничего не найдено')+'</h3><p>'+(empty?'Нажмите на сердечко в карточке, чтобы сохранить место на этом устройстве.':subset.length?'Попробуйте отдалить карту.':'Измените запрос или уберите часть фильтров.')+'</p><button class="primary" data-reset="'+(subset.length?'show':'reset')+'">'+(empty?'Вернуться к карте':subset.length?'Показать все результаты':'Сбросить фильтры')+'</button></div>'
  }
 }
-function inView(x){if(!map.getBounds().contains([x.y,x.x]))return false;const p=map.latLngToContainerPoint([x.y,x.x]),s=map.getSize();return p.x>=0&&p.x<=s.x&&p.y>=0&&p.y<=s.y-(mobile()?$('#listSheet').offsetHeight*(expand?0:1):0)}
+function inView(x){if(x.off||!map.getBounds().contains([x.y,x.x]))return false;const p=map.latLngToContainerPoint([x.y,x.x]),s=map.getSize();return p.x>=0&&p.x<=s.x&&p.y>=0&&p.y<=s.y-(mobile()?$('#listSheet').offsetHeight*(expand?0:1):0)}
 function draw(){
  markers.clearLayers()
  const size=map.getSize(),z=map.getZoom(),groups=[],bounds=map.getBounds().pad(.1)
  const radius=z>=17?25:z>=12?51:mobile()?55:65
  const grid=new Map()
  for(const x of subset){
-  if(!bounds.contains([x.y,x.x]))continue
+  if(x.off||!bounds.contains([x.y,x.x]))continue
   const p=map.latLngToContainerPoint([x.y,x.x]),gx=Math.floor(p.x/radius),gy=Math.floor(p.y/radius)
   let hit=null,best=radius
   for(let a=gx-1;a<=gx+1;a++)for(let b=gy-1;b<=gy+1;b++){
@@ -133,6 +134,7 @@ function draw(){
  if(!focusId)drawList((query.value||onlyFav||region||level||requirements.length||kind.length)?subset:subset.filter(inView))
 }
 function fit(rows=subset){
+ rows=rows.filter(x=>!x.off)
  if(!rows.length){draw();return}
  const b=L.latLngBounds(rows.map(x=>[x.y,x.x]))
  const pad=mobile()?[22,Math.max(60,Math.min(190,map.getSize().y*.24))]:[48,85]
@@ -142,7 +144,12 @@ function fit(rows=subset){
 function filter(recenter=true){
  const words=norm(query.value).split(' ').filter(Boolean)
  const terms=words.length>1?words.filter(t=>t!=='и'&&t!=='в'&&t!=='на'):words
- subset=PLACES.filter(x=>(!sitesOnly||x.w)&&(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!kind.length||kind.includes(x.k))&&(!level||x.u===level)&&requirements.every(k=>!!x[k])&&terms.every(t=>x.key.includes(t)))
+ subset=(onlyFav?allPlaces:requirements.includes("off")?EXTRA:PLACES).filter(x=>(!sitesOnly||x.w)&&(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!kind.length||kind.includes(x.k))&&(!level||x.u===level)&&requirements.every(k=>!!x[k])&&terms.every(t=>x.key.includes(t)))
+ if(words.length>1){
+  const phrase=' '+words.join(' ')+' '
+  const exact=subset.filter(x=>(' '+norm(x.n+' '+(x.aliases||''))+' ').includes(phrase))
+  if(exact.length)subset=exact
+ }
  $('#sitesOnly').setAttribute('aria-pressed',String(sitesOnly));$('#emptyQuery').hidden=!query.value
  const n=kind.length+requirements.length
  $('#category b').textContent=n;$('#category b').hidden=!n;$('#category').classList.toggle('active',!!n)
@@ -170,9 +177,17 @@ function showCard(id){
  focusId=id;haptic();body.classList.add('detail');detail.hidden=false
  const osm=x.source||'https://www.openstreetmap.org/'+({n:'node',w:'way',r:'relation'})[x.id[0]]+'/'+id.slice(1)
  const row=(icon,value,url,empty)=>value?'<a class="row" href="'+esc(url)+'" '+(icon==='globe'?'target="_blank" rel="noopener noreferrer"':'')+'>'+ico(icon)+'<span>'+esc(value)+'</span>'+(icon==='globe'?ico('link'):'')+'</a>':'<div class="row off">'+ico(icon)+empty+'</div>'
+ const evidence=[x.reg?'Действующая запись в реестре · '+esc(x.reg):'',x.same?'Телефон и почта найдены на сайте.':x.tp?'Телефон найден на сайте.':x.te?'Почта найдена на сайте.':'',x.mx?'У домена есть почтовый сервер.':'',x.off?'Точные координаты не установлены.':''].filter(Boolean).join('<br>')
+ const origin=(url,label)=>url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+'</a>':''
+ const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,'Каталог турбаз'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
  const reason=typeof x.b==='string'?x.b:reasons[x.b]
- detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':'Запись из открытого источника. Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на 21.12.2026 · <a target="_blank" rel="noopener" href="'+esc(osm)+'">Источник данных</a>'+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на 21.12.2026 · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(x.source?.includes('katalogturbaz.ru')?'Каталог турбаз':x.source?.includes('tourism.fsa.gov.ru')?'Реестр Росаккредитации':x.source?.includes('overturemaps')?'Overture Maps':'Источник данных')+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
  detail.scrollTop=0;detail.focus({preventScroll:true})
+ if(x.off){
+  const btn=detail.querySelector('[data-spot]')
+  btn.outerHTML='<a class="secondary wide" target="_blank" rel="noopener noreferrer" href="https://yandex.ru/maps/?text='+encodeURIComponent([x.r,x.a,x.n].filter(Boolean).join(', '))+'">'+ico('pin')+'Найти адрес на карте</a>'
+  backState();return
+ }
  const z=Math.max(map.getZoom(),12),p=map.project([x.y,x.x],z)
  if(mobile())p.y+=detail.getBoundingClientRect().height/2-12
  map.setView(map.unproject(p,z),z,{animate:false})
@@ -182,7 +197,7 @@ function showCard(id){
 }
 function reset(){
  if(dialog.open)dialog.close();closeCard();clearTimeout(searchTimer)
- query.value='';kind=[];level=0;region='';requirements=[];onlyFav=false;sort=0;sitesOnly=true;expandList(false)
+ query.value='';kind=[];level=0;region='';requirements=[];onlyFav=false;sort=0;sitesOnly=false;expandList(false)
  map.setView([55.78,37.61],9,{animate:false});filter(false)
 }
 function openDialog(title,content,actions=''){
@@ -197,13 +212,13 @@ let pending=[]
 function filters(){
  pending=[...kind,...requirements,...(sitesOnly?['w']:[])]
  const row=(k,name,icon='')=>option(name,'choose',k,pending.includes(k),icon,cats[k]?0:null,true)
- openDialog('Фильтры','<h3>Данные об объекте</h3>'+[['v','Есть признаки работы в 2026–2027 гг.'],['w','С доступным сайтом'],['p','С телефоном'],['e','С электронной почтой'],['i','С изображением на сайте']].map(([k,v])=>row(k,v)).join('')+'<h3>Категории</h3><p id="coverage"></p>'+Object.entries(cats).map(([k,v])=>row(k,v[1],'<i style="color:'+v[2]+'">'+ico(k)+'</i>')).join(''),'<button class="secondary" data-clear>Сбросить</button><button class="primary" data-apply>Применить</button>')
+ openDialog('Фильтры','<h3>Данные об объекте</h3>'+[['full','Все контакты и фото'],['new','Добавлены при обновлении'],['reg','Действующая запись в реестре'],['same','Телефон и почта есть на сайте'],['v','На сайте есть дата и условия посещения'],['w','С доступным сайтом'],['p','С телефоном'],['e','С электронной почтой'],['i','С фотографией'],['off','Отдельный список без координат']].map(([k,v])=>row(k,v)).join('')+'<h3>Категории</h3><p id="coverage"></p>'+Object.entries(cats).map(([k,v])=>row(k,v[1],'<i style="color:'+v[2]+'">'+ico(k)+'</i>')).join(''),'<button class="secondary" data-clear>Сбросить</button><button class="primary" data-apply>Применить</button>')
  refreshCounts()
 }
 function refreshCounts(){
  const choices=pending.filter(k=>!cats[k])
  const words=norm(query.value).split(' ').filter(t=>t&&!['и','в','на'].includes(t))
- const rows=PLACES.filter(x=>(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!level||x.u===level)&&words.every(t=>x.key.includes(t)))
+ const rows=(onlyFav?allPlaces:choices.includes("off")?EXTRA:PLACES).filter(x=>(!onlyFav||fav.has(x.id))&&(!region||x.r===region)&&(!level||x.u===level)&&words.every(t=>x.key.includes(t)))
  const eligible=rows.filter(x=>choices.every(k=>!!x[k]))
  for(const el of $$('#content [data-choose] em')){
   const k=el.closest('[data-choose]').dataset.choose
@@ -226,7 +241,7 @@ function interestDialog(){
  openDialog('Интерес к альпакам',[0,3,2,1].map(u=>option(levels[u],'level',u,level===u,u?'<span class="u'+u+'" style="color:var(--tone)"><span class="signal"><i></i><i></i><i></i></span></span>':'')).join('')+'<p>Это оценка по открытым данным. Даже сильный интерес не означает, что организация готова купить альпак.</p>')
 }
 function help(){
- openDialog('Как пользоваться','<h3>1. Найдите место</h3><p>Вначале видны места с доступным сайтом. Снимите отметку «С сайтом», чтобы увидеть всю базу. Поиск по названию, городу и региону охватывает все записи. Перемещайте карту пальцем. Нажмите на кружок с числом, чтобы увидеть места рядом.</p><h3>2. Откройте карточку</h3><p>Нажмите на цветную метку или название в списке. Номер телефона открывает набор номера, почта — письмо. Сердечко сохраняет место на этом устройстве.</p><h3>3. Оцените интерес к альпакам</h3><p>Сильный — есть сведения об альпаках, ферме или содержании животных. Умеренный — подходит формат отдыха, но условия нужно уточнить. Слабый — мало признаков спроса или недостаточно данных. Это прогноз, владельцев о закупках не опрашивали.</p><h3>Какие данные есть</h3><p>В каталоге '+fmt(PLACES.length)+' мест. У '+fmt(PLACES.filter(x=>x.w).length)+' загрузился тематический сайт. Фильтр признаков работы ищет на странице дату 2026 или 2027 года и сведения о бронировании или посещении. Год может быть в подвале сайта.</p><p>Выборка неполная. Часть мест могла закрыться. Данные взяты из OpenStreetMap, туристических справочников и с сайтов организаций. Возможны ошибки, изображения могут быть рекламными. Проверка 21 декабря 2026 года.</p><p>Увеличить шрифт можно кнопкой «Аа». Нажмите на логотип, чтобы вернуться к началу.</p>','<button class="primary" data-done>Понятно</button>')
+ openDialog('Как пользоваться','<h3>1. Найдите место</h3><p>Вначале видны все точки в выбранной области. В фильтрах выберите «Все контакты и фото», чтобы оставить места с телефоном, почтой, сайтом и фотографией. Для адресов без точной метки включите «Отдельный список без координат». Поиск по названию, городу и региону охватывает все записи. Перемещайте карту пальцем. Нажмите на кружок с числом, чтобы увидеть места рядом.</p><h3>2. Откройте карточку</h3><p>Нажмите на цветную метку или название в списке. Номер телефона открывает набор номера, почта — письмо. Сердечко сохраняет место на этом устройстве.</p><h3>3. Оцените интерес к альпакам</h3><p>Сильный — есть сведения об альпаках, ферме или содержании животных. Умеренный — подходит формат отдыха, но условия нужно уточнить. Слабый — мало признаков спроса или недостаточно данных. Это прогноз, владельцев о закупках не опрашивали.</p><h3>Какие данные есть</h3><p>На карте '+fmt(PLACES.length)+' мест. Полных карточек — '+fmt(PLACES.filter(x=>x.full).length)+'. Отдельно есть '+fmt(EXTRA.length)+' адресов без метки. У '+fmt(PLACES.filter(x=>x.w).length)+' загрузился тематический сайт. Фильтр признаков работы ищет на странице дату 2026 или 2027 года и сведения о бронировании или посещении. Год может быть в подвале сайта.</p><p>Выборка неполная. Часть мест могла закрыться. Для сверки использованы <a href="https://tourism.fsa.gov.ru/ru/resorts/showcase/hotels" target="_blank" rel="noopener">реестр Росаккредитации</a>, <a href="https://katalogturbaz.ru/map-of-turbaz" target="_blank" rel="noopener">Каталог турбаз</a>, ЕАРАЗА, OpenStreetMap, Overture Maps и сайты организаций. Запись в реестре не гарантирует, что сегодня принимают гостей. Звонков и отправки писем не было. Возможны ошибки, изображения могут быть рекламными. Проверка 21 декабря 2026 года.</p><p>Увеличить шрифт можно кнопкой «Аа». Нажмите на логотип, чтобы вернуться к началу.</p>','<button class="primary" data-done>Понятно</button>')
 }
 $('#legend').onclick=()=>openDialog('Обозначения','<p>Нажмите на категорию, чтобы оставить на карте только эти места.</p>'+Object.entries(cats).map(([k,v])=>option(v[1],'legend',k,kind.length===1&&kind[0]===k,'<i style="background:'+v[2]+';color:white;border-radius:100%;padding:7px">'+ico(k)+'</i>',PLACES.filter(x=>x.k===k).length)).join('')+'<p>Зелёный кружок с числом объединяет несколько мест. Нажмите на него, чтобы приблизить карту.</p>','<button class="primary" data-legend="">Все категории</button>')
 $('#category').onclick=filters;$('#interest').onclick=interestDialog;$('#region').onclick=regionsDialog;$('#help').onclick=help
@@ -256,7 +271,7 @@ document.addEventListener('click',e=>{
  else if('legend' in d)kind=d.legend?[d.legend]:[]
  else if('apply' in d){kind=pending.filter(k=>cats[k]);sitesOnly=pending.includes("w");requirements=pending.filter(k=>!cats[k]&&k!=="w")}
  else return
- dialog.close();closeCard();expandList(false);filter();if(!subset.length&&mobile())expandList(true)
+ dialog.close();closeCard();expandList(false);filter();if((!subset.length||requirements.includes('off'))&&mobile())expandList(true)
 })
 $('#favorites').onclick=()=>{if(onlyFav){reset();return}closeCard();clearTimeout(searchTimer);query.value='';kind=[];level=0;region='';requirements=[];onlyFav=true;sitesOnly=false;filter();expandList(true)}
 $('#home').onclick=$('#brand').onclick=reset
