@@ -83,3 +83,8 @@ dialog{width:100%;max-width:100%;border-radius:24px 24px 0 0;margin:auto auto 0;
   #filters button { padding-inline: 8px; font-size: .84rem; }
   #filters #interest i:last-child { display: none; }
 }
+
+.attendance-tag { font-size: .82rem; font-weight: 750; color: var(--muted); margin: 0 0 8px; }
+.attendance-method { margin-top: 9px; }
+.attendance-method summary { cursor: pointer; min-height: 36px; display: list-item; padding: 6px 0; font-weight: 750; }
+.attendance-method p { margin-top: 4px; }

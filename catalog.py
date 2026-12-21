@@ -55,10 +55,21 @@ def validate(rows):
             report = row["attendance"]
             require(row["k"] == "park" and isinstance(report, dict)
                     and link(report.get("source")), "attendance")
-            if "annual" in report:
+            if report.get("method") == "estimate":
+                require(report.get("group") in ("urban", "nature", "national", "theme")
+                        and all(type(report.get(k)) == int for k in ("day", "lo", "hi"))
+                        and 0 < report["lo"] <= report["day"] <= report["hi"], "attendance estimate")
+                if report["group"] == "urban":
+                    require(0 < report.get("share", 0) <= 1
+                            and report.get("rate", 0) > 0 and report.get("factor", 0) >= 1,
+                            "attendance urban factors")
+                else:
+                    require(type(report.get("peers")) == int and report["peers"] > 0,
+                            "attendance comparison sample")
+            elif "annual" in report:
+                period = report.get("year", report.get("reported"))
                 require(type(report.get("annual")) == int and report["annual"] > 0
-                        and type(report.get("year")) == int and 2000 <= report["year"] <= 2100,
-                        "attendance annual")
+                        and type(period) == int and 2000 <= period <= 2100, "attendance annual")
             else:
                 try:
                     start = date.fromisoformat(report["start"])

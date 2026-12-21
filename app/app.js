@@ -34,7 +34,7 @@ const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/гл[еэа]мпин�
 const fmt=n=>n.toLocaleString('ru-RU'),mobile=()=>matchMedia('(max-width:800px)').matches
 const saved=(k,d)=>{try{return JSON.parse(localStorage.getItem('ak-'+k))??d}catch{return d}}
 const store=(k,v)=>{try{localStorage.setItem('ak-'+k,JSON.stringify(v))}catch{notice('Сохранение на устройстве недоступно')}}
-const fav=new Set(saved('fav',[])),byId=new Map(),regions={}
+const fav=new Set(saved('fav',[]).map(id=>id==='park-ot-e442f7a771a742d380cdcabd1d3b7fb5'?'park-ot-ff66e76d9b934e17bb753ead61859197':id)),byId=new Map(),regions={}
 const allPlaces=PLACES.concat(window.EXTRA||[])
 for(const x of allPlaces){
  x.key=norm([x.n,x.r,x.a,x.aliases,x.reg,cats[x.k][0],cats[x.k][1],x.r==='Московская область'?'Подмосковье':x.r==='Санкт-Петербург'?'спб питер':''].filter(Boolean).join(' '))
@@ -42,7 +42,7 @@ for(const x of allPlaces){
 }
 const map=makeMap(),markers=L.layerGroup().addTo(map),dialog=$('#modal'),detail=$('#details'),query=$('#query'),list=$('#list')
 let sitesOnly=false,tg,focusId=null,region='',kind=[],level=0,popularity=0,requirements=[],onlyFav=false,sort=0,subset=PLACES,shown=[],timer,cursor=0,previous=null,highlight=null
-let expand=false,searchTimer
+let expand=false,searchTimer,attendanceMode='all'
 function shortLabels(){
  const narrow=window.innerWidth<380
  query.placeholder=narrow?'Найти место или регион':'Название, город или регион'
@@ -203,7 +203,7 @@ function showCard(id){
 }
 function reset(){
  if(dialog.open)dialog.close();closeCard();clearTimeout(searchTimer)
- query.value='';kind=[];level=0;popularity=0;region='';requirements=[];onlyFav=false;sort=0;sitesOnly=false;expandList(false)
+ query.value='';kind=[];level=0;popularity=0;attendanceMode='all';region='';requirements=[];onlyFav=false;sort=0;sitesOnly=false;expandList(false)
  map.setView([55.78,37.61],9,{animate:false});filter(false)
 }
 function openDialog(title,content,actions=''){
@@ -244,7 +244,12 @@ function regionsDialog(){
  update();$('#regionSearch').oninput=update
 }
 const DAY_MS=86_400_000
+const parkGroups={urban:'городских парков',nature:'природных парков',national:'национальных парков',theme:'парков развлечений'}
+const estimateMonth=365.25/12
+const isEstimated=p=>p.attendance?.method==='estimate'
 function attendanceAverage(report){
+ if(report.method==='estimate')return {day:report.day,month:report.day*estimateMonth}
+ if(report.reported)return {day:report.annual/365.25,month:report.annual/12,period:'за типичный год по оценке, опубликованной в '+report.reported+' году'}
  if(report.year){
   const from=Date.UTC(report.year,0,1), to=Date.UTC(report.year+1,0,1)
   return {day:report.annual/((to-from)/DAY_MS),month:report.annual/12,period:'за '+report.year+' год'}
@@ -260,20 +265,42 @@ function parkPopularity(x){
  return day>=1000?3:day>=100?2:1
 }
 function matchesPopularity(x){
- return !popularity||(x.k==='park'&&(popularity===4||parkPopularity(x)===popularity))
+ return !popularity||(x.k==='park'&&matchesAttendanceMode(x)&&(popularity===4||parkPopularity(x)===popularity))
+}
+function matchesAttendanceMode(x){
+ if(attendanceMode==='all')return true
+ return !!x.attendance&&(attendanceMode==='model' ? isEstimated(x) : !isEstimated(x))
+}
+function formatEstimate(n){return fmt(Math.max(1,Number(n.toPrecision(2))))}
+function attendanceFigures(day,month){
+ return '<dl><div><dt>В день</dt><dd>≈ '+formatEstimate(day)+'</dd></div><div><dt>В месяц</dt><dd>≈ '+formatEstimate(month)+'</dd></div></dl>'
+}
+function modelCard(x){
+ const a=x.attendance
+ const context=a.city?'Ближайший населённый пункт по модели — '+esc(a.city)+' (около '+formatEstimate(a.population)+' жителей, '+fmt(a.distance)+' км по прямой). ':'Поблизости нет подходящего населённого пункта в справочнике. '
+ const details=a.group==='urban'
+  ? (a.assumed?'Для расчёта принят условный охват 600 жителей. ':'')+
+    'В модели заложено '+fmt(a.rate)+' посещений парков на жителя в год. На этот парк приходится '+fmt(Number((100*a.share).toPrecision(2)))+'% расчётного потока с учётом числа и размера соседних парков. Поправка по опубликованным данным — ×'+fmt(a.factor)+'. '+
+    (a.features?'Признаки парка — '+esc(a.features.replaceAll(';',','))+'. ':'')
+  : 'Медиана годовых посещений по '+fmt(a.peers)+' аналогам из группы «'+esc(parkGroups[a.group])+'» с близким населением рядом с парком. '
+ const special=['Донецкая область','Луганская область','Запорожская область','Херсонская область'].includes(x.r)?' Данные о населении и доступности могут заметно отличаться от текущих.':''
+ const day=fmt(a.lo)+'–'+fmt(a.hi)
+ const month=formatEstimate(a.lo*estimateMonth)+'–'+formatEstimate(a.hi*estimateMonth)
+ return '<section class="assessment attendance"><h3>Посещаемость</h3><p class="attendance-tag">Модельная оценка · низкая уверенность</p>'+attendanceFigures(a.day,a.day*estimateMonth)+'<p class="explain">Диапазон '+day+' в день и '+month+' в месяц.</p><p><strong>'+popularityLabels[parkPopularity(x)]+' популярность по оценке</strong></p><details class="attendance-method"><summary>Как рассчитано</summary><p class="explain">'+context+details+'Фактический поток может выходить за диапазон.'+special+' <a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">GeoNames</a></p></details></section>'
 }
 function attendanceCard(x){
  if(x.k!=='park')return ''
  const a=x.attendance
+ if(isEstimated(x))return modelCard(x)
  if(!a)return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>Нет данных</dd></div><div><dt>В месяц</dt><dd>Нет данных</dd></div></dl><p class="explain">Популярность не определена. Подходящая статистика по парку не найдена.</p></section>'
- const approx=n=>fmt(Number(n.toPrecision(2)))
  const {day,month,period}=attendanceAverage(a)
  const label=popularityLabels[parkPopularity(x)]
- return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>≈ '+approx(day)+'</dd></div><div><dt>В месяц</dt><dd>≈ '+approx(month)+'</dd></div></dl><p><strong>'+label+' популярность</strong></p><p class="explain">Среднее число посещений '+esc(period)+'. '+(a.year?'Поток зависит от сезона. ':'Оценка относится к указанным месяцам. ')+'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">Источник</a></p></section>'
+ return '<section class="assessment attendance"><h3>Посещаемость</h3><p class="attendance-tag">Опубликованные данные</p>'+attendanceFigures(day,month)+'<p><strong>'+label+' популярность</strong></p><p class="explain">Среднее число посещений '+esc(period)+'. '+(a.year||a.reported?'Поток зависит от сезона. ':'Оценка относится к указанным месяцам. ')+'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">Источник</a></p></section>'
 }
 function popularityDialog(){
- const parks=PLACES.filter(x=>x.k==='park'&&(!region||x.r===region))
- openDialog('Популярность парков',[0,4,3,2,1,5].map(p=>option(popularityLabels[p],'popularity',p,p===popularity,p>0&&p<4?ico('bars'):'',p?parks.filter(x=>p===4||parkPopularity(x)===p).length:null)).join('')+'<p>Среднее за указанный в карточке период. Высокая — от 1 000 посещений в день. Средняя — от 100 до 999. Низкая — меньше 100. Годовые и сезонные показатели могут различаться.</p>')
+ const parks=PLACES.filter(x=>x.k==='park'&&(!region||x.r===region)&&matchesAttendanceMode(x))
+ const modes=[['all','Все данные'],['published','Только опубликованные'],['model','Только оценки']]
+ openDialog('Популярность парков','<h3>Источник посещаемости</h3>'+modes.map(([k,label])=>option(label,'attendance-mode',k,attendanceMode===k)).join('')+'<h3>Уровень</h3>'+[0,4,3,2,1].map(p=>option(popularityLabels[p],'popularity',p,p===popularity,p>0&&p<4?ico('bars'):'',p?parks.filter(x=>p===4||parkPopularity(x)===p).length:null)).join('')+'<p>Высокая — от 1 000 посещений в день. Средняя — от 100 до 999. Низкая — меньше 100. У модельных оценок возможна большая погрешность.</p>')
 }
 function interestDialog(){
  openDialog('Интерес к альпакам',[0,3,2,1].map(u=>option(levels[u],'level',u,level===u,u?'<span class="u'+u+'" style="color:var(--tone)"><span class="signal"><i></i><i></i><i></i></span></span>':'')).join('')+'<p>Это оценка по открытым данным. Даже сильный интерес не означает, что организация готова купить альпак.</p>')
@@ -306,17 +333,23 @@ document.addEventListener('click',e=>{
  if('order' in d){sort=+d.order;dialog.close();drawList(shown);if(sort===0)draw();return}
  if('region' in d){region=d.region;sitesOnly=false;query.value='';clearTimeout(searchTimer)}
  else if('level' in d)level=+d.level
+ else if('attendanceMode' in d){
+  attendanceMode=d.attendanceMode
+  popularity=popularity||4
+  kind=['park'];requirements=requirements.filter(k=>k!=='off');sitesOnly=false
+  closeCard();filter();popularityDialog();return
+ }
  else if('popularity' in d){
   popularity=+d.popularity
   if(popularity){kind=['park'];requirements=requirements.filter(k=>k!=='off');sitesOnly=false}
-  else kind=[]
+  else {kind=[];attendanceMode='all'}
  }
- else if('legend' in d){kind=d.legend?[d.legend]:[];if(d.legend!=='park')popularity=0}
- else if('apply' in d){kind=pending.filter(k=>cats[k]);sitesOnly=pending.includes("w");requirements=pending.filter(k=>!cats[k]&&k!=="w");if(!kind.includes("park")||requirements.includes("off"))popularity=0}
+ else if('legend' in d){kind=d.legend?[d.legend]:[];if(d.legend!=='park'){popularity=0;attendanceMode='all'}}
+ else if('apply' in d){kind=pending.filter(k=>cats[k]);sitesOnly=pending.includes("w");requirements=pending.filter(k=>!cats[k]&&k!=="w");if(!kind.includes("park")||requirements.includes("off")){popularity=0;attendanceMode='all'}}
  else return
  dialog.close();closeCard();expandList(false);filter();if((!subset.length||requirements.includes('off'))&&mobile())expandList(true)
 })
-$('#favorites').onclick=()=>{if(onlyFav){reset();return}closeCard();clearTimeout(searchTimer);query.value='';kind=[];level=0;popularity=0;region='';requirements=[];onlyFav=true;sitesOnly=false;filter();expandList(true)}
+$('#favorites').onclick=()=>{if(onlyFav){reset();return}closeCard();clearTimeout(searchTimer);query.value='';kind=[];level=0;popularity=0;attendanceMode='all';region='';requirements=[];onlyFav=true;sitesOnly=false;filter();expandList(true)}
 $('#home').onclick=$('#brand').onclick=reset
 $('#sitesOnly').onclick=()=>{closeCard();sitesOnly=!sitesOnly;filter(false);if(!subset.length)notice('Здесь нет доступных сайтов. Снимите отметку «С сайтом».')}
 $('#plus').onclick=()=>map.zoomIn();$('#minus').onclick=()=>map.zoomOut()
