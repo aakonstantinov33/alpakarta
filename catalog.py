@@ -1,0 +1,73 @@
+"""Экспорт и проверка статического каталога на Python 3.9+ без внешних зависимостей."""
+import argparse
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+PREFIX = "window.PLACES="
+def link(value):
+    if not isinstance(value, str) or not value.startswith("https://"):
+        return False
+    u = urlsplit(value)
+    return bool(u.hostname and "." in u.hostname and not u.username and not u.password
+                and not any(c in value for c in ('\r','\n','\t','\\','"','<','>')))
+
+def validate(rows):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Нужен непустой массив карточек")
+    seen = set()
+    for index, row in enumerate(rows,1):
+        def require(condition,field):
+            if not condition:
+                raise ValueError(f"Запись {index}, проверьте поле {field}")
+        require(isinstance(row,dict), "карточка")
+        key = row.get("id","")
+        require(isinstance(key,str) and re.fullmatch(r"[a-zA-Z0-9_-]+",key) and key not in seen,"id")
+        seen.add(key)
+        for k in ("n","r"):
+            require(isinstance(row.get(k),str) and row[k].strip(),k)
+        for k,lo,hi in (("x", 18, 194),("y", 40, 85)):
+            require(type(row.get(k)) in (int,float) and lo<=row[k]<=hi,k)
+        require(row.get("k") in ("zoo","pet","farm","hotel","glamp","base","tour","rest"),"k")
+        require(type(row.get("u"))==int and 1<=row["u"]<=3,"u")
+        reason = row.get("b")
+        require((isinstance(reason,str) and reason.strip()) or (type(reason)==int and 1<=reason<=9),"b")
+        for k in ("a","p","p2","e","aliases"):
+            if k in row:
+                require(isinstance(row[k],str) and row[k].strip() and not re.search(r"[\r\n]",row[k]),k)
+        if "p" in row:
+            require(re.fullmatch(r"[+0-9 ()-]{10,30}",row["p"]),"p")
+        if "p2" in row:
+            require("p" in row and re.fullmatch(r"[+0-9 ()-]{10,30}",row["p2"]),"p2")
+        if "e" in row:
+            require(re.fullmatch(r"[\w.+-]+@[\w.-]+\.[\w-]{2,20}",row["e"]),"e")
+        for k in ("w","source","about"):
+            if k in row:
+                require(link(row[k]),k)
+        require("source" in row or re.fullmatch(r"[nwr]\d+",key),"source")
+        if "i" in row:
+            require(isinstance(row["i"],list) and 1<=len(row["i"])<=2 and all(map(link,row["i"])),"i")
+        if "v" in row:
+            require(row["v"]==1 and "w" in row,"v")
+
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command",choices=["export","check","build"])
+    parser.add_argument("file",type=Path)
+    args=parser.parse_args()
+    if args.command=="export":
+        data=(ROOT/"app/places.js").read_text(encoding="utf-8").strip()
+        rows=json.loads(data.removeprefix(PREFIX).removesuffix(";"))
+    else:
+        rows=json.loads(args.file.read_text(encoding="utf-8-sig"))
+    validate(rows)
+    print("Карточек проверено",len(rows))
+    if args.command=="export":
+        with args.file.open("x",encoding="utf-8") as out:
+            json.dump(rows,out,ensure_ascii=False,indent=2)
+    if args.command=="build":
+        data=json.dumps(rows,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")
+        with (ROOT/"places.updated.js").open("x",encoding="utf-8") as out:
+            out.write(PREFIX+data+";")
