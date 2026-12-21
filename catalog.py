@@ -1,5 +1,7 @@
 """Экспорт и проверка статического каталога на Python 3.9+ без внешних зависимостей."""
 import argparse
+from calendar import monthrange
+from datetime import date
 import json
 import re
 from pathlib import Path
@@ -52,9 +54,20 @@ def validate(rows):
         if "attendance" in row:
             report = row["attendance"]
             require(row["k"] == "park" and isinstance(report, dict)
-                    and type(report.get("annual")) == int and report["annual"] > 0
-                    and type(report.get("year")) == int and 2000 <= report["year"] <= 2100
                     and link(report.get("source")), "attendance")
+            if "annual" in report:
+                require(type(report.get("annual")) == int and report["annual"] > 0
+                        and type(report.get("year")) == int and 2000 <= report["year"] <= 2100,
+                        "attendance annual")
+            else:
+                try:
+                    start = date.fromisoformat(report["start"])
+                    end = date.fromisoformat(report["end"])
+                except (KeyError, TypeError, ValueError):
+                    require(False, "attendance dates")
+                require(type(report.get("count")) == int and report["count"] > 0
+                        and end > start and start.day == 1
+                        and end.day == monthrange(end.year, end.month)[1], "attendance period")
         if "v" in row:
             require(row["v"]==1 and "w" in row,"v")
 

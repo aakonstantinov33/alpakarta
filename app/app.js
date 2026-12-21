@@ -243,8 +243,21 @@ function regionsDialog(){
  }
  update();$('#regionSearch').oninput=update
 }
+const DAY_MS=86_400_000
+function attendanceAverage(report){
+ if(report.year){
+  const from=Date.UTC(report.year,0,1), to=Date.UTC(report.year+1,0,1)
+  return {day:report.annual/((to-from)/DAY_MS),month:report.annual/12,period:'за '+report.year+' год'}
+ }
+ const start=new Date(report.start), end=new Date(report.end)
+ const months=(end.getUTCFullYear()-start.getUTCFullYear())*12+end.getUTCMonth()-start.getUTCMonth()+1
+ const dateFmt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeZone:'UTC'})
+ return {day:report.count/((end-start)/DAY_MS+1),month:report.count/months,period:'за период '+dateFmt.format(start)+' — '+dateFmt.format(end)}
+}
 function parkPopularity(x){
- return !x.attendance?5:x.attendance.annual>=365000?3:x.attendance.annual>=36500?2:1
+ if(!x.attendance)return 5
+ const {day}=attendanceAverage(x.attendance)
+ return day>=1000?3:day>=100?2:1
 }
 function matchesPopularity(x){
  return !popularity||(x.k==='park'&&(popularity===4||parkPopularity(x)===popularity))
@@ -252,15 +265,15 @@ function matchesPopularity(x){
 function attendanceCard(x){
  if(x.k!=='park')return ''
  const a=x.attendance
- if(!a)return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>Нет данных</dd></div><div><dt>В месяц</dt><dd>Нет данных</dd></div></dl><p class="explain">Популярность не определена. Годовой итог по парку не найден.</p></section>'
+ if(!a)return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>Нет данных</dd></div><div><dt>В месяц</dt><dd>Нет данных</dd></div></dl><p class="explain">Популярность не определена. Подходящая статистика по парку не найдена.</p></section>'
  const approx=n=>fmt(Number(n.toPrecision(2)))
- const days=new Date(a.year,1,29).getMonth()===1?366:365
+ const {day,month,period}=attendanceAverage(a)
  const label=popularityLabels[parkPopularity(x)]
- return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>≈ '+approx(a.annual/days)+'</dd></div><div><dt>В месяц</dt><dd>≈ '+approx(a.annual/12)+'</dd></div></dl><p><strong>'+label+' популярность</strong></p><p class="explain">Среднее число посещений по данным за '+esc(a.year)+' год. Поток зависит от сезона. <a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">Источник</a></p></section>'
+ return '<section class="assessment attendance"><h3>Посещаемость</h3><dl><div><dt>В день</dt><dd>≈ '+approx(day)+'</dd></div><div><dt>В месяц</dt><dd>≈ '+approx(month)+'</dd></div></dl><p><strong>'+label+' популярность</strong></p><p class="explain">Среднее число посещений '+esc(period)+'. '+(a.year?'Поток зависит от сезона. ':'Оценка относится к указанным месяцам. ')+'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.source)+'">Источник</a></p></section>'
 }
 function popularityDialog(){
  const parks=PLACES.filter(x=>x.k==='park'&&(!region||x.r===region))
- openDialog('Популярность парков',[0,4,3,2,1,5].map(p=>option(popularityLabels[p],'popularity',p,p===popularity,p>0&&p<4?ico('bars'):'',p?parks.filter(x=>p===4||parkPopularity(x)===p).length:null)).join('')+'<p>Высокая — от 365 000 посещений в год. Средняя — от 36 500. Низкая — меньше 36 500. Если годового итога нет, выберите «Нет данных».</p>')
+ openDialog('Популярность парков',[0,4,3,2,1,5].map(p=>option(popularityLabels[p],'popularity',p,p===popularity,p>0&&p<4?ico('bars'):'',p?parks.filter(x=>p===4||parkPopularity(x)===p).length:null)).join('')+'<p>Среднее за указанный в карточке период. Высокая — от 1 000 посещений в день. Средняя — от 100 до 999. Низкая — меньше 100. Годовые и сезонные показатели могут различаться.</p>')
 }
 function interestDialog(){
  openDialog('Интерес к альпакам',[0,3,2,1].map(u=>option(levels[u],'level',u,level===u,u?'<span class="u'+u+'" style="color:var(--tone)"><span class="signal"><i></i><i></i><i></i></span></span>':'')).join('')+'<p>Это оценка по открытым данным. Даже сильный интерес не означает, что организация готова купить альпак.</p>')
