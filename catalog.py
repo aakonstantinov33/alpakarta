@@ -109,12 +109,22 @@ def validate(rows):
         if "v" in row:
             require(row["v"]==1 and "w" in row,"v")
 
+def preview(rows):
+    # The first frame shows entries near the default map center while the full catalog loads.
+    nearby = [
+        row for row in rows
+        if abs(row["x"] - 37.61) <= 2.4 and abs(row["y"] - 55.78) <= 1.15
+    ]
+    data = json.dumps(nearby, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return "window.PREVIEW_PLACES=" + data + ";\n"
+
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command",choices=["export","check","build"])
+    parser.add_argument("command",choices=["export","check","build","preview"])
     parser.add_argument("file",type=Path)
     args=parser.parse_args()
-    if args.command=="export":
+    if args.command in ("export", "preview"):
         data=(ROOT/"app/places.js").read_text(encoding="utf-8").strip()
         rows=json.loads(data.removeprefix(PREFIX).removesuffix(";"))
     else:
@@ -124,6 +134,8 @@ if __name__ == "__main__":
     if args.command=="export":
         with args.file.open("x",encoding="utf-8") as out:
             json.dump(rows,out,ensure_ascii=False,indent=2)
+    if args.command=="preview":
+        args.file.write_text(preview(rows), encoding="utf-8")
     if args.command=="build":
         data=json.dumps(rows,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")
         with (ROOT/"places.updated.js").open("x",encoding="utf-8") as out:

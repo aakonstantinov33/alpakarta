@@ -4,10 +4,36 @@ function makeMap(){
  const credit=L.control.attribution({prefix:false,position:'bottomright'}).addTo(map)
  credit.addAttribution('<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>')
  const bg='#f5f3ed',cache=new Map()
- let remote
- const sources=()=>remote||(remote=fetch('https://tiles.openfreemap.org/planet').then(x=>x.json()).then(j=>j.tiles[0]).catch(()=>{remote=null;return 'https://tiles.openfreemap.org/planet/20261214_190122_pt/{z}/{x}/{y}.pbf'}))
+ let remote,cachedOverview
+ function overviewTiles(){
+  if(!cachedOverview){
+   const parsed=document.readyState==='loading'
+    ? new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+    : Promise.resolve()
+   cachedOverview=parsed.then(()=>{
+    const inline=document.querySelector('#inline-tiles')
+    if(inline)return JSON.parse(inline.textContent)
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script')
+      const timeout=setTimeout(()=>finish(true),8000)
+      function finish(error){
+       clearTimeout(timeout)
+       script.remove()
+       if(error||!window.OTHER_TILES)reject(Error('overview tiles'))
+       else resolve(window.OTHER_TILES)
+      }
+      script.src=document.querySelector('#catalogFiles').dataset.tiles
+      script.onload=()=>finish(false)
+      script.onerror=()=>finish(true)
+      document.head.append(script)
+     })
+   })
+   cachedOverview=cachedOverview.catch(error=>{cachedOverview=null;throw error})
+  }
+  return cachedOverview
+ }
+ const sources=()=>remote||(remote=fetch('https://tiles.openfreemap.org/planet',{signal:globalThis.AbortSignal?.timeout?.(4000)}).then(x=>x.json()).then(j=>j.tiles[0]).catch(()=>{remote=null;return 'https://tiles.openfreemap.org/planet/20261214_190122_pt/{z}/{x}/{y}.pbf'}))
  async function read(key){
-  if(window.START_TILES?.[key])return Uint8Array.from(atob(START_TILES[key]),c=>c.charCodeAt(0))
   if(cache.has(key))return cache.get(key)
   const r=await fetch((await sources()).replace('{z}/{x}/{y}',key),{signal:globalThis.AbortSignal?.timeout?.(13500)})
   if(!r.ok)throw Error('tile')
@@ -101,7 +127,9 @@ function makeMap(){
   const el=document.createElement('canvas'),d=Math.min(2,window.devicePixelRatio||1);el.width=el.height=512*d
   const ctx=el.getContext('2d');ctx.scale(d,d)
   const z=coords.z-1,source=Math.min(z,14),s=2**(z-source),x=Math.floor(coords.x/s),y=Math.floor(coords.y/s)
-  read([source,x,y].join('/')).then(data=>{
+  const key=[source,x,y].join('/')
+  const preview=s===1&&window.START_TILES?.[key]
+  const vector=()=>read(key).then(data=>{
    el._names=paint(ctx,new VectorTile(new Pbf(data)),z,s,(coords.x%s)*512,(coords.y%s)*512)
    done(null,el);renderLabels()
   }).catch(()=>{
@@ -110,6 +138,19 @@ function makeMap(){
    img.onerror=()=>{el._failed=true;done(null,el);if(el.isConnected&&map.getZoom()===coords.z)document.querySelector('#mapError').hidden=false}
    img.src='https://tile.openstreetmap.org/'+z+'/'+coords.x+'/'+coords.y+'.png'
   })
+  function drawPreview(tile){
+   const img=new Image()
+   img.onload=()=>{
+    ctx.drawImage(img,0,0,512,512);el._names=tile[1]
+    done(null,el);renderLabels()
+   }
+   img.onerror=vector
+   img.src=tile[0]
+  }
+  if(preview)drawPreview(preview)
+  else if(s===1&&window.OTHER_TILE_KEYS?.includes(key)){
+   overviewTiles().then(tiles=>tiles[key]?drawPreview(tiles[key]):vector(),vector)
+  }else vector()
   return el
  }})
  const base=new Base({tileSize:512,keepBuffer:1,updateWhenIdle:true}).addTo(map)

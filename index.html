@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#ffffff"><meta name="referrer" content="no-referrer">
 <title>АльпаКарта — карта объектов</title>
 <script>if(location.protocol==='https:'){const t=document.createElement('script');t.src='https://telegram.org/js/telegram-web-app.js';t.onload=()=>window.initTelegram?.();document.head.append(t)}</script>
-<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css?v=belarus-3">
+<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css?v=fast-1">
 </head><body>
 <header>
 <button id="brand" aria-label="АльпаКарта, вернуться к началу">
@@ -30,6 +30,8 @@
  <div id="listSheet">
   <button id="handle" aria-label="Развернуть или свернуть список"></button>
   <div class="summary"><h1 id="heading">На карте</h1><span id="total" aria-live="polite"></span><button id="sort" aria-label="Порядок сортировки" title="Сортировка"><i data-icon="sort"></i></button><button id="toggleList">Список<i data-icon="up"></i></button></div>
+  <p id="catalogStatus" role="status">Загружаем все объекты…</p>
+  <button class="secondary" id="retryCatalog" hidden>Повторить загрузку списка</button>
   <div id="list"></div>
  </div>
 </aside>
@@ -37,6 +39,7 @@
 </main>
 <dialog id="modal"><div class="dialogHead"><h2></h2><button aria-label="Закрыть" id="closeDialog"><i data-icon="x"></i></button></div><div id="content"></div><div id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="vendor/leaflet.js"></script><script src="vendor/pbf.js"></script><script src="vendor/vector.js"></script>
-<script src="start.js"></script><script src="places.js?v=belarus-3"></script><script src="extra.js"></script><script src="map.js"></script><script src="app.js?v=belarus-3"></script>
+<template id="catalogFiles" data-places="places.js?v=fast-1" data-extra="extra.js?v=fast-1" data-tiles="start-more.js?v=fast-1"></template>
+<script defer src="vendor/leaflet.js"></script><script defer src="vendor/pbf.js"></script><script defer src="vendor/vector.js"></script>
+<script defer src="start.js?v=fast-1"></script><script defer src="preview.js?v=fast-1"></script><script defer src="map.js?v=fast-1"></script><script defer src="app.js?v=fast-1"></script>
 </body></html>
