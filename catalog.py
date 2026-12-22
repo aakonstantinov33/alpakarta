@@ -45,7 +45,7 @@ def validate(rows):
             require("p" in row and re.fullmatch(r"[+0-9 ()-]{10,30}",row["p2"]),"p2")
         if "e" in row:
             require(re.fullmatch(r"[\w.+-]+@[\w.-]+\.[\w-]{2,20}",row["e"]),"e")
-        for k in ("w","source","about","catalog","moreSource","interestSource"):
+        for k in ("w","source","about","catalog","moreSource","interestSource","lodgingSource"):
             if k in row:
                 require(link(row[k]),k)
         require("source" in row or re.fullmatch(r"[nwr]\d+",key),"source")
@@ -61,6 +61,23 @@ def validate(rows):
             require(isinstance(row["contactSources"], dict)
                     and all(k in ("p", "e") and row.get(k) and link(v)
                             for k, v in row["contactSources"].items()), "contactSources")
+        if "attendanceReports" in row:
+            require(isinstance(row["attendanceReports"], list) and bool(row["attendanceReports"]), "attendanceReports")
+            for report in row["attendanceReports"]:
+                require(isinstance(report, dict) and link(report.get("source"))
+                        and type(report.get("count")) == int and report["count"] > 0
+                        and all(isinstance(report.get(k), str) and report[k].strip()
+                                for k in ("label", "publisher", "note")), "attendance report")
+                if "year" in report:
+                    require(type(report["year"]) == int and 2000 <= report["year"] <= 2100, "attendance report year")
+                else:
+                    try:
+                        start = date.fromisoformat(report["start"])
+                        end = date.fromisoformat(report["end"])
+                    except (KeyError, TypeError, ValueError):
+                        require(False, "attendance report dates")
+                    require(end > start and start.day == 1
+                            and end.day == monthrange(end.year, end.month)[1], "attendance report period")
         if "attendance" in row:
             report = row["attendance"]
             require(row["k"] == "park" and isinstance(report, dict)
