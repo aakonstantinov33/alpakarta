@@ -13,6 +13,7 @@ const shapes={
  check:'m4 12 5 5L20 6',link:'M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',
  tel:'M4 3h4l2 5-2.5 2.7a15 15 0 0 0 5.8 5.8L16 14l5 2v4c0 1-1 1.5-2 1.4C10 20 4 14 2.6 5 2.5 4 3 3 4 3Z',
  mail:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Zm-1 2 9 7 9-7',
+ copy:'M8 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v3M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20m-10 10c-6-5-6-15 0-20 6 5 6 15 0 20Z',
  park:'M12 2 6 10h3l-5 7h7v4h2v-4h7l-5-7h3L12 2Z',
  zoo:'M5.2 10.3a1.6 2.1-20 1 1-3 .9 1.6 2.1-20 1 1 3-.9Zm5-4A1.7 2.4-10 1 1 7 7a1.7 2.4-10 1 1 3.2-.7Zm4.1 0a1.7 2.4 10 1 0 3.2.7 1.7 2.4 10 1 0-3.2-.7Zm4.7 4a1.6 2.1 20 1 0 3 .9 1.6 2.1 20 1 0-3-.9Zm-6.9.8c-2.4 0-7.3 5.5-6.3 8s4.2.5 6.3.5 5.3 2 6.3-.5-3.9-8-6.3-8Z',
@@ -82,7 +83,14 @@ function shortLabels(){
  $('#legend span').textContent=mobile()&&window.innerWidth<370?'Цвета':'Обозначения'
  $('#interest').setAttribute('aria-label','Интерес к покупке альпак')
 }
-function notice(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,3200)}
+function notice(t){
+ clearTimeout(timer)
+ const target=dialog.open?$('#dialogNotice'):$('#toast')
+ const other=dialog.open?$('#toast'):$('#dialogNotice')
+ other.hidden=true
+ target.textContent=t;target.hidden=false
+ timer=setTimeout(()=>target.hidden=true,3200)
+}
 function haptic(){if(tg?.isVersionAtLeast('6.1'))tg.HapticFeedback?.selectionChanged()}
 function backState(){if(tg?.isVersionAtLeast('6.1'))tg.BackButton[dialog.open||focusId||expand||onlyFav||query.value||region||level||popularity||kind.length||requirements.length||!sitesOnly?'show':'hide']()}
 function goBack(){if(dialog.open)dialog.close();else if(focusId)closeCard();else if(expand)expandList(false);else reset()}
@@ -130,8 +138,54 @@ function syncNav(){
  $('#favorites').setAttribute('aria-label',onlyFav?'Вернуться на карту':'Избранное, '+fav.size)
  $('#favorites').setAttribute('aria-pressed',String(onlyFav))
 }
+function addressText(x){
+ const parts=(x.a||'').split(/[·,;]/).map(part=>part.trim().toLowerCase())
+ const scope=[x.cc==='BY'?'Беларусь':'',x.r].filter(part=>part&&!parts.includes(part.toLowerCase()))
+ return [...scope,x.a].filter(Boolean).join(', ')
+}
+function addressLine(x){
+ const text=esc(addressText(x))
+ if(!x.a)return '<span class="address">'+text+'</span>'
+ return '<button type="button" class="address address-copy" data-copy-address="'+x.id+'" title="Скопировать адрес" aria-label="Скопировать адрес. '+text+'"><span>'+text+'</span>'+ico('copy')+'</button>'
+}
+function copyWithSelection(text){
+ const field=document.createElement('textarea'),active=document.activeElement
+ field.value=text
+ field.readOnly=true
+ field.style.cssText='position:fixed;inset:0 auto auto 0;width:1px;height:1px;opacity:0'
+ const container=dialog.open?dialog:body
+ container.append(field)
+ try{
+  field.focus({preventScroll:true})
+  field.select()
+  return document.execCommand('copy')
+ }catch{
+  return false
+ }finally{
+  field.remove()
+  active?.focus({preventScroll:true})
+ }
+}
+async function copyAddress(x){
+ if(!x?.a)return
+ const text=addressText(x)
+ try{
+  if(!navigator.clipboard)throw Error('Clipboard unavailable')
+  await navigator.clipboard.writeText(text)
+ }catch{
+  if(!copyWithSelection(text)){
+   openDialog('Адрес объекта','<p>Скопируйте выделенный адрес через меню устройства.</p><div class="search"><input id="manualAddress" aria-label="Адрес" readonly value="'+esc(text)+'"></div>')
+   const field=$('#manualAddress')
+   field.focus()
+   field.select()
+   return
+  }
+ }
+ notice('Адрес скопирован')
+}
 function card(x){
- return '<article class="card"><button class="open" data-open="'+x.id+'">'+photo(x)+'<span class="copy">'+category(x)+'<strong>'+esc(x.n)+'</strong><span class="address">'+(x.cc==='BY'?'Беларусь · ':'')+esc(x.r)+(x.a?' · '+esc(x.a):'')+'</span>'+rating(x.u)+'</span></button>'+heart(x)+'</article>'
+ const region=x.a?'':addressLine(x)
+ return '<article class="card"><button class="open" data-open="'+x.id+'">'+photo(x)+'<span class="copy">'+category(x)+'<strong>'+esc(x.n)+'</strong>'+region+rating(x.u)+'</span></button>'+heart(x)+(x.a?addressLine(x):'')+'</article>'
 }
 function nextPage(){
  const part=shown.slice(cursor,cursor+24);cursor+=part.length
@@ -290,7 +344,7 @@ function showCard(id,opener=document.activeElement){
  const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,dataSourceLabel(x.catalog)),origin(x.lodgingSource&&x.lodgingSource!==x.source&&x.lodgingSource!==x.catalog?x.lodgingSource:'','Формат проживания'),origin(x.moreSource,'Дополнительный источник'),origin(x.interestSource,'Основание оценки'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
  const contactLinks=[origin(x.contactSources?.p,'Источник телефона'),origin(x.contactSources?.e,'Источник почты')].filter(Boolean).join(' · ')
  const reason=typeof x.b==='string'?x.b:reasons[x.b]
- detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2 id="detailTitle">'+esc(x.n)+'</h2><p class="address">'+(x.cc==='BY'?'Беларусь · ':'')+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+attendanceReports(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2 id="detailTitle">'+esc(x.n)+'</h2>'+addressLine(x)+'<div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+attendanceReports(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
  detail.scrollTop=0;detail.querySelector('[data-close]').focus({preventScroll:true})
  if(x.off){
   const btn=detail.querySelector('[data-spot]')
@@ -309,6 +363,7 @@ function reset(){
  map.setView([55.78,37.61],9,{animate:false});filter(false)
 }
 function openDialog(title,content,actions=''){
+ $('#dialogNotice').hidden=true
  $('.dialogHead h2').textContent=title;$('#content').innerHTML=content;$('#actions').innerHTML=actions
  if(!dialog.open)dialog.showModal()
  $('#content').scrollTop=0;backState()
@@ -422,7 +477,7 @@ function interestDialog(){
  openDialog('Интерес к альпакам',[0,3,2,1].map(u=>option(levels[u],'level',u,level===u,u?'<span class="u'+u+'" style="color:var(--tone)"><span class="signal"><i></i><i></i><i></i></span></span>':'')).join('')+'<p>Это оценка по открытым данным. Даже сильный интерес не означает, что организация готова купить альпак.</p>')
 }
 function help(){
- openDialog('Как пользоваться','<h3>1. Найдите место</h3><p>Чтобы открыть Беларусь, нажмите «Все регионы» и выберите «Вся Беларусь» либо конкретную область. В фильтрах выберите «Все контакты и фото», чтобы оставить места с телефоном, почтой, сайтом и фотографией. Для адресов без точной метки включите «Отдельный список без координат». Поиск по названию, городу и региону охватывает все записи. Перемещайте карту пальцем. Нажмите на кружок с числом, чтобы увидеть места рядом.</p><h3>2. Откройте карточку</h3><p>Нажмите на цветную метку или название в списке. Номер телефона открывает набор номера, почта — письмо. Сердечко сохраняет место на этом устройстве.</p><h3>3. Оцените интерес к альпакам</h3><p>Сильный — есть сведения об альпаках, ферме или содержании животных. Умеренный — подходит формат отдыха, но условия нужно уточнить. Слабый — мало признаков спроса или недостаточно данных. Это прогноз, владельцев о закупках не опрашивали.</p><h3>Какие данные есть</h3><p>На карте '+fmt(places.length)+' мест. Полных карточек — '+fmt(places.filter(x=>x.full).length)+'. Отдельно есть '+fmt(extra.length)+' адресов без метки. У '+fmt(places.filter(x=>x.w).length)+' загрузился тематический сайт. Фильтр признаков работы ищет на странице дату 2026 или 2027 года и сведения о бронировании или посещении. Год может быть в подвале сайта.</p><p>Выборка неполная. Часть мест могла закрыться. Для сверки использованы <a href="https://tourism.fsa.gov.ru/ru/resorts/showcase/hotels" target="_blank" rel="noopener">реестр Росаккредитации</a>, <a href="https://katalogturbaz.ru/map-of-turbaz" target="_blank" rel="noopener">Каталог турбаз</a>, ЕАРАЗА, OpenStreetMap, Overture Maps и сайты организаций. Запись в реестре не гарантирует, что сегодня принимают гостей. Звонков и отправки писем не было. Возможны ошибки, изображения могут быть рекламными. Сведения по Беларуси собраны 22 декабря 2026 года.</p><p>Увеличить шрифт можно кнопкой «Аа». Нажмите на логотип, чтобы вернуться к началу.</p>','<button class="primary" data-done>Понятно</button>')
+ openDialog('Как пользоваться','<h3>1. Найдите место</h3><p>Чтобы открыть Беларусь, нажмите «Все регионы» и выберите «Вся Беларусь» либо конкретную область. В фильтрах выберите «Все контакты и фото», чтобы оставить места с телефоном, почтой, сайтом и фотографией. Для адресов без точной метки включите «Отдельный список без координат». Поиск по названию, городу и региону охватывает все записи. Перемещайте карту пальцем. Нажмите на кружок с числом, чтобы увидеть места рядом.</p><h3>2. Откройте карточку</h3><p>Нажмите на цветную метку или название в списке. Нажмите на адрес, чтобы скопировать его. Номер телефона открывает набор номера, почта — письмо. Сердечко сохраняет место на этом устройстве.</p><h3>3. Оцените интерес к альпакам</h3><p>Сильный — есть сведения об альпаках, ферме или содержании животных. Умеренный — подходит формат отдыха, но условия нужно уточнить. Слабый — мало признаков спроса или недостаточно данных. Это прогноз, владельцев о закупках не опрашивали.</p><h3>Какие данные есть</h3><p>На карте '+fmt(places.length)+' мест. Полных карточек — '+fmt(places.filter(x=>x.full).length)+'. Отдельно есть '+fmt(extra.length)+' адресов без метки. У '+fmt(places.filter(x=>x.w).length)+' загрузился тематический сайт. Фильтр признаков работы ищет на странице дату 2026 или 2027 года и сведения о бронировании или посещении. Год может быть в подвале сайта.</p><p>Выборка неполная. Часть мест могла закрыться. Для сверки использованы <a href="https://tourism.fsa.gov.ru/ru/resorts/showcase/hotels" target="_blank" rel="noopener">реестр Росаккредитации</a>, <a href="https://katalogturbaz.ru/map-of-turbaz" target="_blank" rel="noopener">Каталог турбаз</a>, ЕАРАЗА, OpenStreetMap, Overture Maps и сайты организаций. Запись в реестре не гарантирует, что сегодня принимают гостей. Звонков и отправки писем не было. Возможны ошибки, изображения могут быть рекламными. Сведения по Беларуси собраны 22 декабря 2026 года.</p><p>Увеличить шрифт можно кнопкой «Аа». Нажмите на логотип, чтобы вернуться к началу.</p>','<button class="primary" data-done>Понятно</button>')
 }
 $('#legend').onclick=()=>openDialog('Обозначения','<p>Нажмите на категорию, чтобы оставить на карте только эти места.</p>'+Object.entries(cats).map(([k,v])=>option(v[1],'legend',k,kind.length===1&&kind[0]===k,'<i style="background:'+v[2]+';color:white;border-radius:100%;padding:7px">'+ico(k)+'</i>',places.filter(x=>x.k===k).length)).join('')+'<p>Зелёный кружок с числом объединяет несколько мест. Нажмите на него, чтобы приблизить карту.</p>','<button class="primary" data-legend="">Все категории</button>')
 $('#category').onclick=filters;$('#popularity').onclick=popularityDialog;$('#interest').onclick=interestDialog;$('#region').onclick=regionsDialog;$('#help').onclick=help
@@ -433,6 +488,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('a')
  if(tg&&a&&a.href.startsWith('https://')){e.preventDefault();tg.openLink(a.href);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset
+ if(d.copyAddress){void copyAddress(byId.get(d.copyAddress));return}
  if('fav' in d){changeFav(d.fav);return}
  if(d.open){clearTimeout(searchTimer);showCard(d.open,b);return}
  if('close' in d){closeCard();return}
