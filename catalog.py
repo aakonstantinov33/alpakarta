@@ -45,12 +45,22 @@ def validate(rows):
             require("p" in row and re.fullmatch(r"[+0-9 ()-]{10,30}",row["p2"]),"p2")
         if "e" in row:
             require(re.fullmatch(r"[\w.+-]+@[\w.-]+\.[\w-]{2,20}",row["e"]),"e")
-        for k in ("w","source","about"):
+        for k in ("w","source","about","catalog","moreSource","interestSource"):
             if k in row:
                 require(link(row[k]),k)
         require("source" in row or re.fullmatch(r"[nwr]\d+",key),"source")
         if "i" in row:
             require(isinstance(row["i"],list) and 1<=len(row["i"])<=2 and all(map(link,row["i"])),"i")
+        if "features" in row:
+            require(isinstance(row["features"], list) and bool(row["features"]), "features")
+            for item in row["features"]:
+                require(isinstance(item, dict) and link(item.get("source"))
+                        and isinstance(item.get("items"), list) and bool(item["items"])
+                        and all(isinstance(value, str) and value.strip() for value in item["items"]), "features")
+        if "contactSources" in row:
+            require(isinstance(row["contactSources"], dict)
+                    and all(k in ("p", "e") and row.get(k) and link(v)
+                            for k, v in row["contactSources"].items()), "contactSources")
         if "attendance" in row:
             report = row["attendance"]
             require(row["k"] == "park" and isinstance(report, dict)

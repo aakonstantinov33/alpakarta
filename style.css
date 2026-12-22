@@ -88,3 +88,5 @@ dialog{width:100%;max-width:100%;border-radius:24px 24px 0 0;margin:auto auto 0;
 .attendance-method { margin-top: 9px; }
 .attendance-method summary { cursor: pointer; min-height: 36px; display: list-item; padding: 6px 0; font-weight: 750; }
 .attendance-method p { margin-top: 4px; }
+
+.amenities h3{margin:0 0 7px;font-size:1rem}.amenities p{margin:6px 0}.amenities a{font-size:.875rem;text-underline-offset:2px}

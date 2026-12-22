@@ -189,6 +189,20 @@ function closeCard(){
  draw();while(lastScroll>list.scrollHeight-list.clientHeight&&cursor<shown.length)nextPage();if(lastScroll)list.scrollTop=lastScroll;backState()
 }
 let lastScroll=0
+function dataSourceLabel(url){
+ const host=url?new URL(url).hostname:''
+ if(host.endsWith('belbooking.by'))return 'Belbooking'
+ if(host.endsWith('agro-usadba.by'))return 'Агроусадьба.by'
+ if(host.endsWith('overturemaps.org'))return 'Overture Maps'
+ if(host.endsWith('katalogturbaz.ru'))return 'Каталог турбаз'
+ if(host==='tourism.fsa.gov.ru')return 'Реестр Росаккредитации'
+ return 'Источник данных'
+}
+function featureCard(x){
+ if(!x.features?.length)return ''
+ const details=x.features.map(group=>'<p>'+group.items.map(esc).join(' · ')+' <a target="_blank" rel="noopener noreferrer" href="'+esc(group.source)+'" aria-label="Источник сведений об условиях отдыха">Источник</a></p>').join('')
+ return '<section class="assessment amenities"><h3>Условия отдыха</h3>'+details+'</section>'
+}
 function showCard(id){
  const x=byId.get(id);if(!x)return
  if(dialog.open)dialog.close();lastScroll=list.scrollTop
@@ -198,9 +212,10 @@ function showCard(id){
  const row=(icon,value,url,empty)=>value?'<a class="row" href="'+esc(url)+'" '+(icon==='globe'?'target="_blank" rel="noopener noreferrer"':'')+'>'+ico(icon)+'<span>'+esc(value)+'</span>'+(icon==='globe'?ico('link'):'')+'</a>':'<div class="row off">'+ico(icon)+empty+'</div>'
  const evidence=[x.reg?'Действующая запись в реестре · '+esc(x.reg):'',x.same?'Телефон и почта найдены на сайте.':x.tp?'Телефон найден на сайте.':x.te?'Почта найдена на сайте.':'',x.mx?'У домена есть почтовый сервер.':'',x.off?'Точные координаты не установлены.':''].filter(Boolean).join('<br>')
  const origin=(url,label)=>url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+'</a>':''
- const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,'Каталог турбаз'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
+ const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,dataSourceLabel(x.catalog)),origin(x.moreSource,'Дополнительный источник'),origin(x.interestSource,'Основание оценки'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
+ const contactLinks=[origin(x.contactSources?.p,'Источник телефона'),origin(x.contactSources?.e,'Источник почты')].filter(Boolean).join(' · ')
  const reason=typeof x.b==='string'?x.b:reasons[x.b]
- detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+(x.cc==='BY'?'Беларусь · ':'')+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(x.source?.includes('katalogturbaz.ru')?'Каталог турбаз':x.source?.includes('tourism.fsa.gov.ru')?'Реестр Росаккредитации':x.source?.includes('overturemaps')?'Overture Maps':'Источник данных')+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2>'+esc(x.n)+'</h2><p class="address">'+(x.cc==='BY'?'Беларусь · ':'')+esc(x.r)+(x.a?', '+esc(x.a):'')+'</p><div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,'')):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
  detail.scrollTop=0;detail.focus({preventScroll:true})
  if(x.off){
   const btn=detail.querySelector('[data-spot]')
