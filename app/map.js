@@ -101,6 +101,7 @@ function makeMap(){
  let raf
  const renderLabels=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{
   const rects=[],list=[],bounds=map.getPixelBounds(),z=map.getZoom()
+ const textScale=document.documentElement.classList.contains('big')?1.25:1
   const pane=map.getPane('mapTitles')
   const origin=map.containerPointToLayerPoint([0,0])
   for(const t of Object.values(base._tiles)){
@@ -108,7 +109,7 @@ function makeMap(){
    for(const a of t.el._names){
     const x=t.coords.x*512+a.x-bounds.min.x,y=t.coords.y*512+a.y-bounds.min.y
     if(x<-90||y<-10||x>map.getSize().x+90||y>map.getSize().y+10)continue
-    list.push({...a,x,y})
+    list.push({...a,x,y,size:Math.round(a.size*textScale)})
    }
   }
   const frag=document.createDocumentFragment(),seen=new Set()
@@ -117,7 +118,7 @@ function makeMap(){
    if(seen.has(a.name)||rects.some(b=>Math.abs(a.x-b.x)<w+b.w&&Math.abs(a.y-b.y)<h+b.h))continue
    seen.add(a.name);rects.push({x:a.x,y:a.y,w,h})
    const el=document.createElement('span');el.textContent=a.name;el.className='maplabel'
-   el.style.cssText='left:'+Math.round(origin.x+a.x)+'px;top:'+Math.round(origin.y+a.y)+'px;font-size:'+a.size+'px;font-weight:'+a.weight+';color:'+(a.size>=15?'#3b4651':a.size>=13?'#57616a':'#75817f')
+   el.style.cssText='left:'+Math.round(origin.x+a.x)+'px;top:'+Math.round(origin.y+a.y)+'px;font-size:'+a.size+'px;font-weight:'+(textScale>1?Math.max(700,a.weight):a.weight)+';color:'+(textScale>1?'#17252e':a.size>=15?'#3b4651':a.size>=13?'#57616a':'#75817f')
    frag.append(el)
   }
   pane.replaceChildren(frag)
@@ -154,7 +155,7 @@ function makeMap(){
   return el
  }})
  const base=new Base({tileSize:512,keepBuffer:1,updateWhenIdle:true}).addTo(map)
- map.on('moveend resize',renderLabels)
+ map.on('moveend resize textsizechange',renderLabels)
  function updateFailure(){document.querySelector('#mapError').hidden=!Object.values(base._tiles).some(t=>t.current&&t.coords.z===map.getZoom()&&t.el._failed)}
  base.on('load',updateFailure);map.on('moveend',updateFailure)
  map.on('zoomstart',()=>map.getPane('mapTitles').replaceChildren())
