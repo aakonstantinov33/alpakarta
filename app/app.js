@@ -106,7 +106,7 @@ function styleCat(k){return '--c:'+cats[k][2]}
 function category(x){return '<span class="cat"><i class="dot" style="'+styleCat(x.k)+'"></i>'+cats[x.k][0]+(x.off?' · По адресу':'')+'</span>'}
 function rating(u,long=false){return '<span class="rating u'+u+'"><span class="signal" aria-hidden="true"><i></i><i></i><i></i></span>'+levels[u]+' интерес'+(long?' к альпакам':'')+'</span>'}
 function heart(x){let on=fav.has(x.id);return '<button class="heart '+(on?'on':'')+'" data-fav="'+x.id+'" aria-pressed="'+on+'" aria-label="'+(on?'Убрать из избранного':'В избранное')+' — '+esc(x.n)+'">'+ico('heart')+'</button>'}
-function photo(x,big=false){return '<span class="photo" style="'+styleCat(x.k)+'">'+ico(x.k)+(x.i?'<img '+(big?'':'loading="lazy" fetchpriority="low" ')+'decoding="async" alt="'+esc(x.n)+'" data-img="'+x.id+'" src="'+esc(x.i[0])+'">':'')+'</span>'}
+function photo(x){return '<span class="photo" style="'+styleCat(x.k)+'">'+ico(x.k)+(x.i?'<img loading="lazy" fetchpriority="low" decoding="async" alt="" data-img="'+x.id+'" src="'+esc(x.i[0])+'">':'')+'</span>'}
 function failImage(img){const p=byId.get(img.dataset.img);if(p?.i?.[1]&&!img.dataset.retry){img.dataset.retry='1';img.src=p.i[1]}else img.remove()}
 document.addEventListener('error',e=>{if(e.target.dataset?.img)failImage(e.target)},true)
 document.addEventListener('load',e=>{if(e.target.dataset?.img&&(e.target.naturalWidth<72||e.target.naturalHeight<52))failImage(e.target)},true)
@@ -301,7 +301,7 @@ function expandList(on){
 function closeCard(){
  if(!focusId)return
  const active=detail.contains(document.activeElement)
- focusId=null;syncLayout();body.classList.remove('detail');detail.hidden=true;detail.replaceChildren();if(highlight){highlight.remove();highlight=null}
+ focusId=null;gallery=null;syncLayout();body.classList.remove('detail');detail.hidden=true;detail.replaceChildren();if(highlight){highlight.remove();highlight=null}
  draw();while(lastScroll>list.scrollHeight-list.clientHeight&&cursor<shown.length)nextPage();if(lastScroll)list.scrollTop=lastScroll
  if(active&&returnFocus){
   const opener=$(returnFocus)
@@ -325,6 +325,55 @@ function featureCard(x){
  const details=x.features.map(group=>'<p>'+group.items.map(esc).join(' · ')+' <a target="_blank" rel="noopener noreferrer" href="'+esc(group.source)+'" aria-label="Источник сведений об условиях отдыха">Источник</a></p>').join('')
  return '<section class="assessment amenities"><h3>Условия отдыха</h3>'+details+'</section>'
 }
+let gallery,galleryRequest
+function extraPhotos(){
+ if(!galleryRequest){
+  galleryRequest=loadCatalogFile('gallery',value=>value&&typeof value==='object'&&!Array.isArray(value))
+   .catch(()=>{galleryRequest=null;return {}})
+ }
+ return galleryRequest
+}
+function showGallery(place){
+ const state={id:place.id,name:place.n,urls:place.i||[],failed:new Set(),current:null}
+ gallery=state
+ renderGallery(state)
+ extraPhotos().then(entries=>{
+  if(gallery!==state||focusId!==state.id)return
+  const entry=entries[state.id]
+  if(!entry)return
+  state.urls=[...new Set([...state.urls,...entry.extra])].slice(0,4)
+  const source=detail.querySelector('[data-gallery-source]')
+  source.href=entry.source
+  source.hidden=false
+  renderGallery(state)
+ })
+}
+function renderGallery(state,step=0){
+ if(!state||gallery!==state||focusId!==state.id)return
+ const urls=state.urls.filter(url=>!state.failed.has(url))
+ const current=urls.indexOf(state.current)
+ const index=urls.length?(Math.max(0,current)+step+urls.length)%urls.length:0
+ const url=urls[index]
+ const photo=detail.querySelector('[data-gallery-photo]')
+ detail.querySelector('[data-gallery-nav]').hidden=urls.length<2
+ detail.querySelector('[data-gallery-count]').textContent=urls.length?'Фото '+(index+1)+' из '+urls.length:''
+ if(state.current===url)return
+ state.current=url
+ photo.querySelector('img')?.remove()
+ if(!url)return
+ const img=document.createElement('img')
+ img.alt=state.name+' — фото '+(index+1)
+ img.decoding='async'
+ const failed=()=>{
+  if(gallery!==state||state.current!==url||!img.isConnected)return
+  state.failed.add(url)
+  renderGallery(state,index)
+ }
+ img.onerror=failed
+ img.onload=()=>{if(img.naturalWidth<72||img.naturalHeight<52)failed()}
+ photo.append(img)
+ img.src=url
+}
 function showCard(id,opener=document.activeElement){
  const x=byId.get(id);if(!x)return
  if(dialog.open)dialog.close()
@@ -347,7 +396,8 @@ function showCard(id,opener=document.activeElement){
  const extraLinks=[origin(x.registry,'Реестр'),origin(x.catalog,dataSourceLabel(x.catalog)),origin(x.lodgingSource&&x.lodgingSource!==x.source&&x.lodgingSource!==x.catalog?x.lodgingSource:'','Формат проживания'),origin(x.moreSource,'Дополнительный источник'),origin(x.interestSource,'Основание оценки'),origin(x.association,'ЕАРАЗА'),origin(x.geo,'Расположение')].filter(Boolean).map(a=>' · '+a).join('')
  const contactLinks=[origin(x.contactSources?.p,'Источник телефона'),origin(x.contactSources?.e,'Источник почты')].filter(Boolean).join(' · ')
  const reason=typeof x.b==='string'?x.b:reasons[x.b]
- detail.innerHTML='<div class="hero">'+photo(x,true)+'<button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="info">'+category(x)+'<h2 id="detailTitle">'+esc(x.n)+'</h2>'+addressLine(x)+'<div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+attendanceReports(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден','p')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,''),'','p2'):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена','e')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ detail.innerHTML='<div class="hero"><span class="photo" data-gallery-photo style="'+styleCat(x.k)+'">'+ico(x.k)+'</span><button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="gallery-nav" data-gallery-nav role="group" aria-label="Фотогалерея" hidden><button type="button" class="secondary" data-gallery-step="-1" aria-label="Предыдущее фото">'+ico('back')+'</button><span data-gallery-count aria-live="polite"></span><button type="button" class="secondary gallery-next" data-gallery-step="1" aria-label="Следующее фото">'+ico('back')+'</button><a data-gallery-source target="_blank" rel="noopener noreferrer" hidden>Источник фото</a></div><div class="info">'+category(x)+'<h2 id="detailTitle">'+esc(x.n)+'</h2>'+addressLine(x)+'<div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+attendanceReports(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден','p')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,''),'','p2'):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена','e')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
+ showGallery(x)
  detail.scrollTop=0;detail.querySelector('[data-close]').focus({preventScroll:true})
  if(x.off){
   const btn=detail.querySelector('[data-spot]')
@@ -490,6 +540,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('a')
  if(tg&&a&&a.href.startsWith('https://')){e.preventDefault();tg.openLink(a.href);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset
+ if(d.galleryStep){renderGallery(gallery,Number(d.galleryStep));return}
  if(d.copyAddress){
   const place=byId.get(d.copyAddress)
   if(place?.a)void copyText(addressText(place),'Адрес объекта','Адрес скопирован')
@@ -568,7 +619,7 @@ const sizeObserver=new ResizeObserver(()=>map.invalidateSize({debounceMoveend:tr
 sizeObserver.observe($('#map'))
 syncLayout()
 const catalogFiles=$('#catalogFiles').dataset
-function loadCatalogFile(name){
+function loadCatalogFile(name,valid=Array.isArray){
  const inline=$('#inline-'+name)
  if(inline)return Promise.resolve().then(()=>JSON.parse(inline.textContent))
  return new Promise((resolve,reject)=>{
@@ -579,7 +630,7 @@ function loadCatalogFile(name){
   const finish=error=>{
    clearTimeout(timeout)
    script.remove()
-   if(error||!Array.isArray(window[key]))reject(Error('catalog '+name))
+   if(error||!valid(window[key]))reject(Error('catalog '+name))
    else resolve(window[key])
   }
   const timeout=setTimeout(()=>finish(true),36000)
@@ -591,7 +642,7 @@ function loadCatalogFile(name){
 function loadCatalog(){
  status.textContent='Загружаем все объекты…'
  retry.hidden=true
- Promise.all(['places','extra'].map(loadCatalogFile)).then(([loadedPlaces,loadedExtra])=>{
+ Promise.all(['places','extra'].map(name=>loadCatalogFile(name))).then(([loadedPlaces,loadedExtra])=>{
   window.PLACES=places=loadedPlaces
   window.EXTRA=extra=loadedExtra
   indexPlaces()

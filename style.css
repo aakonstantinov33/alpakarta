@@ -306,3 +306,12 @@ button.address-copy {
 @media (forced-colors: active) {
   .contact-copy { border: 1px solid ButtonText; }
 }
+
+.gallery-nav {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px 12px; padding: 6px var(--pad) 0;
+}
+.gallery-nav button { width: 44px; min-height: 44px; padding: 6px; }
+.gallery-next svg { transform: rotate(180deg); }
+.gallery-nav [data-gallery-count] { color: var(--ink); font-variant-numeric: tabular-nums; }
+.gallery-nav a { color: var(--green); padding: 7px; font-size: .9rem; }
