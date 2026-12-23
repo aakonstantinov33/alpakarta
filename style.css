@@ -315,3 +315,7 @@ button.address-copy {
 .gallery-next svg { transform: rotate(180deg); }
 .gallery-nav [data-gallery-count] { color: var(--ink); font-variant-numeric: tabular-nums; }
 .gallery-nav a { color: var(--green); padding: 7px; font-size: .9rem; }
+
+.gallery-credit { display: contents; }
+.gallery-credit a, .gallery-credit span { max-width: 100%; overflow-wrap: anywhere; }
+.gallery-credit span { color: var(--ink); font-size: .9rem; }
