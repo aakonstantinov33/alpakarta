@@ -41,6 +41,10 @@ let belarus=[],byRegions=new Set(),sortedRegions=[]
 let catalogReady=false
 const catalogControls=['region','category','legend','interest','popularity','overview','favorites','help','sitesOnly'].map(id=>document.getElementById(id))
 const status=$('#catalogStatus'),retry=$('#retryCatalog')
+const favoritesButton=$('#sendFavorites')
+const botChat='https://t.me/AlpaMap_app'
+const publicMap='https://aakonstantinov33.github.io/alpakarta/'
+let sendingFavorites=false,draftParts=[]
 function indexPlaces(){
  allPlaces=places.concat(extra)
  byId.clear()
@@ -100,7 +104,7 @@ window.initTelegram=()=>{
  if(tg.isVersionAtLeast('6.1'))tg.BackButton.onClick(goBack)
  if(tg.isVersionAtLeast('7.7'))tg.disableVerticalSwipes()
  function theme(){html.classList.toggle('dark',tg.colorScheme==='dark')}
- theme();tg.onEvent('themeChanged',theme);tg.onEvent('viewportChanged',()=>map.invalidateSize());backState()
+ theme();tg.onEvent('themeChanged',theme);tg.onEvent('viewportChanged',()=>map.invalidateSize());backState();syncFavoriteSend()
 }
 function styleCat(k){return '--c:'+cats[k][2]}
 function category(x){return '<span class="cat"><i class="dot" style="'+styleCat(x.k)+'"></i>'+cats[x.k][0]+(x.off?' · По адресу':'')+'</span>'}
@@ -137,6 +141,62 @@ function syncNav(){
  $('#favCount').hidden=!fav.size;$('#favCount').textContent=fav.size;$('#favorites').classList.toggle('selected',onlyFav);$('#home').classList.toggle('selected',!onlyFav)
  $('#favorites').setAttribute('aria-label',onlyFav?'Вернуться на карту':'Избранное, '+fav.size)
  $('#favorites').setAttribute('aria-pressed',String(onlyFav))
+ syncFavoriteSend()
+}
+function canSendFavorites(){return Boolean(tg?.initData&&favoritesButton.dataset.endpoint)}
+function syncFavoriteSend(){
+ favoritesButton.hidden=!onlyFav||!catalogReady||!fav.size
+ favoritesButton.disabled=sendingFavorites
+ favoritesButton.textContent=sendingFavorites?'Отправляем…':canSendFavorites()?'Отправить избранное в чат':'Открыть черновик в Telegram'
+}
+function openFavoriteDraft(text){
+ const url=botChat+'?text='+encodeURIComponent(text)
+ if(tg?.openTelegramLink)tg.openTelegramLink(url)
+ else window.open(url,'_blank','noopener,noreferrer')
+}
+function sendFavoriteDraft(heading,lines){
+ draftParts=[heading]
+ for(const line of lines){
+  const index=draftParts.length-1
+  const next=draftParts[index]+'\n\n'+line
+  if(encodeURIComponent(next).length<=1800)draftParts[index]=next
+  else draftParts.push(heading+'\n\n'+line)
+ }
+ if(draftParts.length===1){openFavoriteDraft(draftParts[0]);return}
+ openDialog('Избранное в Telegram','<p>Список разбит на части. После открытия каждой части нажмите «Отправить» в чате с ботом.</p>'+
+  draftParts.map((_,index)=>option('Открыть часть '+(index+1)+' из '+draftParts.length,'favorite-draft',index)).join(''))
+}
+favoritesButton.onclick=async()=>{
+ if(sendingFavorites)return
+ const rows=[...fav].map(id=>byId.get(id)).filter(Boolean)
+ if(!rows.length){notice('В избранном пока нет доступных объектов');return}
+ const heading='Избранное в АльпаКарте'
+ const lines=rows.map((place,index)=>{
+  const name=[...place.n.replace(/\s+/g,' ').trim()].slice(0,180).join('')
+  return (index+1)+'. '+name+' · '+place.r+'\n'+publicMap+'?place='+encodeURIComponent(place.id)
+ })
+ if(!canSendFavorites()){sendFavoriteDraft(heading,lines);return}
+ sendingFavorites=true;syncFavoriteSend()
+ try{
+  const endpoint=new URL(favoritesButton.dataset.endpoint)
+  if(endpoint.protocol!=='https:')throw Error('Invalid favorites endpoint')
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({initData:tg.initData,text:[heading,...lines].join('\n\n')}),
+   signal:globalThis.AbortSignal?.timeout?.(15000)})
+  const result=await response.json()
+  if(response.ok&&result.ok){notice('Избранное отправлено в чат с ботом');return}
+  if(result.error==='chat_unavailable'){
+   openDialog('Чат с ботом','<p>Откройте чат и нажмите «Старт». Затем вернитесь к избранному и повторите отправку.</p>',
+    '<button class="primary" data-open-bot>Открыть чат</button>')
+   return
+  }
+  if(result.error==='session_expired'){notice('Откройте карту заново из чата с ботом');return}
+  notice('Избранное не отправилось. Попробуйте ещё раз.')
+ }catch{
+  notice('Не удалось подтвердить отправку. Проверьте чат с ботом.')
+ }finally{
+  sendingFavorites=false;syncFavoriteSend()
+ }
 }
 function addressText(x){
  const parts=(x.a||'').split(/[·,;]/).map(part=>part.trim().toLowerCase())
@@ -557,6 +617,8 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('a')
  if(tg&&a&&a.href.startsWith('https://')){e.preventDefault();tg.openLink(a.href);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset
+ if('favoriteDraft' in d){openFavoriteDraft(draftParts[Number(d.favoriteDraft)]);return}
+ if('openBot' in d){tg.openTelegramLink(botChat);return}
  if(d.galleryStep){renderGallery(gallery,Number(d.galleryStep));return}
  if(d.copyAddress){
   const place=byId.get(d.copyAddress)
@@ -667,6 +729,9 @@ function loadCatalog(){
   status.hidden=true
   catalogControls.forEach(b=>b.disabled=false)
   filter()
+  const sharedPlace=new URLSearchParams(location.search).get('place')
+  const place=byId.get(sharedPlace)
+  if(place){if(!place.off)fit([place]);showCard(place.id)}
  }).catch(()=>{
   status.textContent='Не удалось загрузить весь список.'
   retry.hidden=false

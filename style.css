@@ -319,3 +319,14 @@ button.address-copy {
 .gallery-credit { display: contents; }
 .gallery-credit a, .gallery-credit span { max-width: 100%; overflow-wrap: anywhere; }
 .gallery-credit span { color: var(--ink); font-size: .9rem; }
+
+#sendFavorites {
+  align-self: stretch;
+  margin: 4px var(--pad) 8px;
+  min-height: 44px;
+  flex: none;
+  color: var(--green);
+}
+@media (max-width: 600px), (max-width: 800px) and (orientation: portrait) {
+  body:not(.expanded) #sendFavorites { display: none; }
+}
