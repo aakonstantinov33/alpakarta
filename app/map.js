@@ -3,7 +3,7 @@ function makeMap(){
  const map=L.map('map',{minZoom:1,maxZoom:18,zoomControl:false,attributionControl:false,worldCopyJump:false,preferCanvas:true,zoomSnap:1,zoomDelta:1,maxBounds:[[-85,-210],[85,270]],zoomAnimation:true}).setView([55.78,37.61],9)
  const credit=L.control.attribution({prefix:false,position:'bottomright'}).addTo(map)
  credit.addAttribution('<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>')
- const bg='#f5f3ed',cache=new Map()
+ const bg='#f5f3ed',cache=new Map(),pending=new Map()
  let remote,cachedOverview
  function overviewTiles(){
   if(!cachedOverview){
@@ -32,14 +32,37 @@ function makeMap(){
   }
   return cachedOverview
  }
- const sources=()=>remote||(remote=fetch('https://tiles.openfreemap.org/planet',{signal:globalThis.AbortSignal?.timeout?.(4000)}).then(x=>x.json()).then(j=>j.tiles[0]).catch(()=>{remote=null;return 'https://tiles.openfreemap.org/planet/20261214_190122_pt/{z}/{x}/{y}.pbf'}))
+ const mapError=document.querySelector('#mapError')
+ function sources(){
+  if(!remote){
+   const request=fetch('https://tiles.openfreemap.org/planet',{signal:globalThis.AbortSignal?.timeout?.(4000)})
+    .then(async response=>{
+     if(!response.ok)throw Error('map metadata')
+     const {tiles}=await response.json()
+     const template=tiles?.[0]
+     if(typeof template!=='string'||!template.startsWith('https://')||!template.includes('{z}/{x}/{y}'))throw Error('map tile template')
+     return template
+    })
+   remote=request
+   request.catch(()=>{if(remote===request)remote=null})
+  }
+  return remote
+ }
+ async function fetchTile(key){
+  const url=(await sources()).replace('{z}/{x}/{y}',key)
+  const response=await fetch(url,{signal:globalThis.AbortSignal?.timeout?.(8000)})
+  const type=response.headers.get('content-type')||''
+  if(!response.ok||!/(?:protobuf|vector-tile|octet-stream)/i.test(type))throw Error('map tile')
+  const bytes=new Uint8Array(await response.arrayBuffer())
+  const tile=new VectorTile(new Pbf(bytes))
+  cache.set(key,tile)
+  if(cache.size>42)cache.delete(cache.keys().next().value)
+  return tile
+ }
  async function read(key){
   if(cache.has(key))return cache.get(key)
-  const r=await fetch((await sources()).replace('{z}/{x}/{y}',key),{signal:globalThis.AbortSignal?.timeout?.(13500)})
-  if(!r.ok)throw Error('tile')
-  const b=new Uint8Array(await r.arrayBuffer())
-  cache.set(key,b);if(cache.size>42)cache.delete(cache.keys().next().value)
-  return b
+  if(!pending.has(key))pending.set(key,fetchTile(key).finally(()=>pending.delete(key)))
+  return pending.get(key)
  }
  function paint(ctx,tile,z,scale,dx,dy){
   ctx.fillStyle=bg;ctx.fillRect(0,0,512,512)
@@ -129,37 +152,54 @@ function makeMap(){
   const ctx=el.getContext('2d');ctx.scale(d,d)
   const z=coords.z-1,source=Math.min(z,14),s=2**(z-source),x=Math.floor(coords.x/s),y=Math.floor(coords.y/s)
   const key=[source,x,y].join('/')
-  const preview=s===1&&window.START_TILES?.[key]
-  const vector=()=>read(key).then(data=>{
-   el._names=paint(ctx,new VectorTile(new Pbf(data)),z,s,(coords.x%s)*512,(coords.y%s)*512)
-   done(null,el);renderLabels()
-  }).catch(()=>{
-   const img=new Image()
-   img.onload=()=>{ctx.drawImage(img,0,0,512,512);done(null,el)}
-   img.onerror=()=>{el._failed=true;done(null,el);if(el.isConnected&&map.getZoom()===coords.z)document.querySelector('#mapError').hidden=false}
-   img.src='https://tile.openstreetmap.org/'+z+'/'+coords.x+'/'+coords.y+'.png'
-  })
-  function drawPreview(tile){
-   const img=new Image()
-   img.onload=()=>{
-    ctx.drawImage(img,0,0,512,512);el._names=tile[1]
-    done(null,el);renderLabels()
-   }
-   img.onerror=vector
-   img.src=tile[0]
+  function drawPreview(tile,scale){
+   return new Promise((resolve,reject)=>{
+    const img=new Image()
+    img.onload=()=>{
+     const size=512/scale,x=(coords.x%scale)*size,y=(coords.y%scale)*size
+     const ratio=img.naturalWidth/512
+     ctx.drawImage(img,x*ratio,y*ratio,size*ratio,size*ratio,0,0,512,512)
+     el._names=tile[1].filter(p=>p.x>=x&&p.x<x+size&&p.y>=y&&p.y<y+size)
+      .map(p=>({...p,x:(p.x-x)*scale,y:(p.y-y)*scale}))
+     resolve()
+    }
+    img.onerror=reject
+    img.src=tile[0]
+   })
   }
-  if(preview)drawPreview(preview)
-  else if(s===1&&window.OTHER_TILE_KEYS?.includes(key)){
-   overviewTiles().then(tiles=>tiles[key]?drawPreview(tiles[key]):vector(),vector)
-  }else vector()
+  function drawVector(tile,scale){
+   el._names=paint(ctx,tile,z,scale,(coords.x%scale)*512,(coords.y%scale)*512)
+  }
+  async function fallback(){
+   el._failed=true
+   for(let level=source;level>=0;level--){
+    const scale=2**(z-level)
+    const parent=[level,Math.floor(coords.x/scale),Math.floor(coords.y/scale)].join('/')
+    if(level<source&&cache.has(parent)){drawVector(cache.get(parent),scale);return}
+    try{
+     const preview=window.START_TILES?.[parent]||(window.OTHER_TILE_KEYS?.includes(parent)&&(await overviewTiles())[parent])
+     if(preview){await drawPreview(preview,scale);return}
+    }catch{}
+   }
+  }
+  async function drawTile(){
+   try{
+    const preview=window.START_TILES?.[key]||(window.OTHER_TILE_KEYS?.includes(key)&&(await overviewTiles())[key])
+    if(preview){await drawPreview(preview,s);return}
+   }catch{}
+   try{drawVector(await read(key),s)}
+   catch{await fallback()}
+  }
+  ctx.fillStyle=bg;ctx.fillRect(0,0,512,512)
+  drawTile().catch(()=>{el._failed=true}).then(()=>{done(null,el);renderLabels()})
   return el
  }})
  const base=new Base({tileSize:512,keepBuffer:1,updateWhenIdle:true}).addTo(map)
  map.on('moveend resize textsizechange',renderLabels)
- function updateFailure(){document.querySelector('#mapError').hidden=!Object.values(base._tiles).some(t=>t.current&&t.coords.z===map.getZoom()&&t.el._failed)}
+ function updateFailure(){mapError.hidden=!Object.values(base._tiles).some(t=>t.current&&t.coords.z===map.getZoom()&&t.el._failed)}
  base.on('load',updateFailure);map.on('moveend',updateFailure)
  map.on('zoomstart',()=>map.getPane('mapTitles').replaceChildren())
  map.on('zoomend',renderLabels)
- document.querySelector('#mapError').onclick=()=>{document.querySelector('#mapError').hidden=true;base.redraw()}
+ mapError.onclick=()=>{mapError.hidden=true;remote=null;base.redraw()}
  return map
 }
