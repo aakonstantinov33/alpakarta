@@ -330,3 +330,23 @@ button.address-copy {
 @media (max-width: 600px), (max-width: 800px) and (orientation: portrait) {
   body:not(.expanded) #sendFavorites { display: none; }
 }
+
+.chosen .pin::before { box-shadow: 0 0 0 4px #203430, 0 0 0 7px #fff; }
+@media (forced-colors: active) {
+  .chosen .pin::before { outline: 4px solid Highlight; outline-offset: 3px; }
+}
+@media (max-width: 600px), (max-width: 800px) and (orientation: portrait) {
+  body.detail-map main {
+    grid-template: "map" minmax(100px, 42%) "detail" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  body.detail-map #mapPane {
+    position: relative; inset: auto; grid-area: map; visibility: visible;
+    min-height: 0; grid-template-rows: minmax(0, 1fr);
+  }
+  body.detail-map #mapTop, body.detail-map #mapControls,
+  body.detail-map #find, body.detail-map #listSheet { display: none; }
+  body.detail-map #details {
+    grid-area: detail; position: relative; inset: auto;
+    min-height: 0; max-height: none;
+  }
+}

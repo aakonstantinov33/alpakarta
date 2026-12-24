@@ -320,6 +320,7 @@ function fit(rows=subset){
 }
 function filter(){
  if(!catalogReady&&query.value)return
+ if(!focusId)clearHighlight()
  const words=norm(query.value).split(' ').filter(Boolean)
  const terms=words.length>1?words.filter(t=>t!=='и'&&t!=='в'&&t!=='на'):words
  subset=(onlyFav?allPlaces:requirements.includes("off")?extra:places).filter(x=>(!sitesOnly||x.w)&&(!onlyFav||fav.has(x.id))&&matchesRegion(x)&&(!kind.length||kind.includes(x.k))&&(!level||x.u===level)&&matchesPopularity(x)&&requirements.every(k=>!!x[k])&&terms.every(t=>searchKey(x).includes(t)))
@@ -361,7 +362,8 @@ function expandList(on){
 function closeCard(){
  if(!focusId)return
  const active=detail.contains(document.activeElement)
- focusId=null;gallery=null;syncLayout();body.classList.remove('detail');detail.hidden=true;detail.replaceChildren();if(highlight){highlight.remove();highlight=null}
+ focusId=null;gallery=null;syncLayout();body.classList.remove('detail','detail-map');detail.hidden=true;detail.replaceChildren();clearHighlight()
+ map.invalidateSize({debounceMoveend:true})
  draw();while(lastScroll>list.scrollHeight-list.clientHeight&&cursor<shown.length)nextPage();if(lastScroll)list.scrollTop=lastScroll
  if(active&&returnFocus){
   const opener=$(returnFocus)
@@ -369,6 +371,22 @@ function closeCard(){
   target.focus({preventScroll:true})
  }
  returnFocus=null;backState()
+}
+function clearHighlight(){
+ if(highlight){highlight.remove();highlight=null}
+}
+function highlightPlace(place,reveal){
+ clearHighlight()
+ if(place.off)return
+ const position=L.latLng(place.y,place.x)
+ highlight=L.marker(position,{interactive:false,keyboard:false,zIndexOffset:10000,
+  icon:L.divIcon({className:'chosen',iconSize:[48,48],iconAnchor:[24,41],
+   html:'<span class="pin" style="'+styleCat(place.k)+'">'+ico(place.k)+'</span>'})}).addTo(map)
+ if(!reveal)return
+ map.invalidateSize({debounceMoveend:true})
+ const size=map.getSize(),point=map.latLngToContainerPoint(position)
+ const x=Math.min(40,size.x/4),y=Math.min(64,size.y/4)
+ if(point.x<x||point.x>size.x-x||point.y<y||point.y>size.y-y)map.panTo(position,{animate:false})
 }
 let lastScroll=0,returnFocus=null
 function dataSourceLabel(url){
@@ -453,12 +471,13 @@ function renderGallery(state,step=0){
 }
 function showCard(id,opener=document.activeElement){
  const x=byId.get(id);if(!x)return
+ const fromList=opener?.dataset.open===id
  if(dialog.open)dialog.close()
  lastScroll=list.scrollTop
  if(!focusId){
-  returnFocus=opener?.dataset.open===id?'[data-open="'+id+'"]':'[data-point="'+id+'"]'
+  returnFocus=fromList?'[data-open="'+id+'"]':'[data-point="'+id+'"]'
  }
- focusId=id;syncLayout();haptic();body.classList.add('detail');detail.hidden=false
+ focusId=id;syncLayout();haptic();body.classList.add('detail');body.classList.toggle('detail-map',fromList&&!x.off);detail.hidden=false
  if(mobile())detail.parentElement.scrollTop=0
  const osm=x.source||'https://www.openstreetmap.org/'+({n:'node',w:'way',r:'relation'})[x.id[0]]+'/'+id.slice(1)
  const row=(icon,value,url,empty,field)=>{
@@ -476,13 +495,12 @@ function showCard(id,opener=document.activeElement){
  detail.innerHTML='<div class="hero"><span class="photo" data-gallery-photo style="'+styleCat(x.k)+'">'+ico(x.k)+'</span><button class="close" aria-label="Назад" data-close>'+ico('back')+'</button>'+heart(x)+'</div><div class="gallery-nav" data-gallery-nav role="group" aria-label="Фотогалерея" hidden><button type="button" class="secondary" data-gallery-step="-1" aria-label="Предыдущее фото">'+ico('back')+'</button><span data-gallery-count aria-live="polite"></span><button type="button" class="secondary gallery-next" data-gallery-step="1" aria-label="Следующее фото">'+ico('back')+'</button><div class="gallery-credit"><a data-gallery-source target="_blank" rel="noopener noreferrer" hidden>Источник фото</a><a data-gallery-license target="_blank" rel="noopener noreferrer" hidden></a><span data-gallery-public-domain hidden></span></div></div><div class="info">'+category(x)+'<h2 id="detailTitle">'+esc(x.n)+'</h2>'+addressLine(x)+'<div class="assessment">'+rating(x.u,true)+'<p>'+esc(reason)+'</p><div class="explain">'+(x.b===9?'Низкая уверенность. ':'')+'Прогноз по открытым данным. Покупка не подтверждена.</div></div>'+attendanceCard(x)+attendanceReports(x)+featureCard(x)+row('tel',x.p2?'Отдел продаж · '+x.p:x.p,'tel:'+x.p?.replace(/[^+0-9]/g,''),'Телефон не найден','p')+(x.p2?row('tel','Ресепшен · '+x.p2,'tel:'+x.p2.replace(/[^+0-9]/g,''),'','p2'):'')+row('mail',x.e,'mailto:'+x.e,'Почта не найдена','e')+row('globe',x.w?new URL(x.w).hostname.replace(/^www\./,''):'',x.w,'Нет проверенной ссылки на сайт')+'<p class="meta">'+(evidence?evidence+'<br>':'')+(contactLinks?contactLinks+'<br>':'')+(x.v?'На сайте есть дата 2026 или 2027 года и информация о посещении или бронировании.':x.w?'Сайт открывался при проверке. Режим работы уточняйте у организации.':x.reg?'График приёма гостей нужно уточнить.':'Работа площадки не подтверждена.')+' Уточните актуальность по телефону.<br>Данные на '+(x.cc==='BY'?'22.12.2026':'21.12.2026')+' · <a target="_blank" rel="noopener" href="'+esc(osm)+'">'+(dataSourceLabel(x.source))+'</a>'+extraLinks+(x.about?' · <a target="_blank" rel="noopener" href="'+esc(x.about)+'">Об отеле</a>':'')+'</p><button class="secondary wide" data-spot>'+ico('pin')+'Показать на карте</button></div>'
  showGallery(x)
  detail.scrollTop=0;detail.querySelector('[data-close]').focus({preventScroll:true})
+ highlightPlace(x,fromList)
  if(x.off){
   const btn=detail.querySelector('[data-spot]')
   btn.outerHTML='<a class="secondary wide" target="_blank" rel="noopener noreferrer" href="https://yandex.ru/maps/?text='+encodeURIComponent([x.r,x.a,x.n].filter(Boolean).join(', '))+'">'+ico('pin')+'Найти адрес на карте</a>'
   backState();return
  }
- if(highlight)highlight.remove()
- highlight=L.marker([x.y,x.x],{interactive:false,keyboard:false,zIndexOffset:10000,icon:L.divIcon({className:'chosen',iconSize:[48,48],iconAnchor:[24,41],html:'<span class="pin" style="'+styleCat(x.k)+'">'+ico(x.k)+'</span>'})}).addTo(map)
  backState()
 }
 function reset(goHome=false){
@@ -634,7 +652,7 @@ document.addEventListener('click',e=>{
  if('fav' in d){changeFav(d.fav);return}
  if(d.open){clearTimeout(searchTimer);showCard(d.open,b);return}
  if('close' in d){closeCard();return}
- if('spot' in d){const x=byId.get(focusId);closeCard();expandList(false);fit([x]);return}
+ if('spot' in d){const x=byId.get(focusId);closeCard();expandList(false);fit([x]);highlightPlace(x,false);return}
  if('reset' in d){if(d.reset==='show'){expandList(false);fit()}else reset();return}
  if('done' in d){dialog.close();return}
  if('choose' in d){
@@ -691,7 +709,7 @@ function font(on){
 }
 $('#large').onclick=()=>{const on=!html.classList.contains('big');store('large',on);font(on)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open){e.preventDefault();goBack()}})
-map.on('moveend',draw);map.on('click',()=>{if(focusId)closeCard();else query.blur()})
+map.on('moveend',draw);map.on('click',()=>{if(focusId)closeCard();else{clearHighlight();query.blur()}})
 window.addEventListener('resize',shortLabels)
 mobileLayout.addEventListener('change',()=>{if(!mobile()&&expand)expandList(false);else syncLayout()})
 const sizeObserver=new ResizeObserver(()=>map.invalidateSize({debounceMoveend:true}))
